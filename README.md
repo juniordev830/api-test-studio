@@ -1,5 +1,7 @@
 # API Test Studio
 
+**Navegação** · [Estado](#estado) · [Como executar](#como-executar) · [Testes](#testes) · [Código e estudo](docs/ENGENHARIA_REVERSA.md)
+
 Ferramenta CLI Node.js 22 para verificar status de endpoints REST, sem dependências externas. Timeout de 5 segundos e redirecionamentos desativados.
 
 ## Estado
@@ -121,3 +123,7 @@ corpo de resposta ou valores de cabeçalhos potencialmente sensíveis.
 `tests/` inclui testes de unidade e integração HTTP local.
 
 Os JSON Pointers em assertions são limitados a 1.024 caracteres e 64 segmentos para conter o custo de análise em documentos malformados. As comparações de `size` aceitam somente números inteiros de bytes, entre 0 e 1.048.576.
+
+## Código e roteiro de estudo
+
+Qual é a diferença entre falha de transporte, falha de asserção e erro de configuração? O [guia de engenharia reversa](docs/ENGENHARIA_REVERSA.md) reúne o mapa dos módulos e uma pergunta técnica baseada no projeto.
