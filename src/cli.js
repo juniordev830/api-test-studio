@@ -1,6 +1,13 @@
 import { checkEndpoint } from './test-api.js';
 import { parseArgs } from 'node:util';
 
+function decimal(value, label) {
+  if (value.length === 0 || /[^0-9]/u.test(value)) {
+    throw new TypeError(`${label} must be a decimal integer`);
+  }
+  return Number(value);
+}
+
 try {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -12,11 +19,11 @@ try {
   const [endpoint, status = '200'] = positionals;
   const options = {
     method: values.method?.toUpperCase() ?? 'GET',
-    timeoutMs: values.timeout === undefined ? 5000 : Number(values.timeout),
-    ...(values['max-duration'] === undefined ? {} : { maxDurationMs: Number(values['max-duration']) }),
+    timeoutMs: values.timeout === undefined ? 5000 : decimal(values.timeout, 'Timeout'),
+    ...(values['max-duration'] === undefined ? {} : { maxDurationMs: decimal(values['max-duration'], 'Maximum duration') }),
     ...(values['content-type'] === undefined ? {} : { expectedContentType: values['content-type'] }),
   };
-  const output = await checkEndpoint(endpoint, Number(status), fetch, options);
+  const output = await checkEndpoint(endpoint, decimal(status, 'Expected status'), fetch, options);
   console.log(JSON.stringify(output, null, 2));
   if (!output.passed) process.exitCode = 1;
 } catch (error) {
