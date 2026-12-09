@@ -112,3 +112,24 @@ test('dispatches supported report formats and rejects unknown ones', () => {
   assert.equal(formatReport(sample, 'junit'), toJUnit(sample));
   assert.throws(() => formatReport(sample, 'html'), RangeError);
 });
+
+test('rejects contradictory case counts from all public report formats', () => {
+  const wrongCount = { ...sample, passed: 2, failed: 0 };
+  for (const format of ['json', 'markdown', 'junit']) {
+    assert.throws(() => formatReport(wrongCount, format), /totals.*case results/i);
+  }
+  assert.throws(() => summary(wrongCount), /totals.*case results/i);
+});
+
+test('checks an optional success flag without changing legacy report objects', () => {
+  const { success, ...legacy } = sample;
+  assert.equal(success, false);
+  assert.deepEqual(JSON.parse(formatReport(legacy)), legacy);
+  assert.equal(summary(legacy).success, false);
+  for (const invalid of [true, 'false', null]) {
+    assert.throws(() => formatReport({ ...sample, success: invalid }), /success.*failed/i);
+  }
+  const corrected = JSON.parse(formatReport(sample));
+  assert.deepEqual(corrected, sample);
+  assert.match(formatReport(sample, 'junit'), /tests="2" failures="1"/);
+});
