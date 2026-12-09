@@ -21,11 +21,19 @@ export function validateRunResult(run) {
       run.total !== run.results.length || run.passed + run.failed !== run.total) {
     throw new TypeError('Invalid collection run result');
   }
+  let passedCases = 0;
   for (const item of run.results) {
     if (!isRecord(item) || typeof item.id !== 'string' ||
         typeof item.passed !== 'boolean' || !Array.isArray(item.attempts)) {
       throw new TypeError('Invalid case result');
     }
+    if (item.passed) passedCases++;
+  }
+  if (run.passed !== passedCases || run.failed !== run.total - passedCases) {
+    throw new TypeError('Collection run totals must match the case results');
+  }
+  if (run.success !== undefined && run.success !== (run.failed === 0)) {
+    throw new TypeError('Collection run success must match the failed count');
   }
   return run;
 }
