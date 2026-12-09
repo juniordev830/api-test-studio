@@ -133,3 +133,27 @@ test('checks an optional success flag without changing legacy report objects', (
   assert.deepEqual(corrected, sample);
   assert.match(formatReport(sample, 'junit'), /tests="2" failures="1"/);
 });
+
+test('JUnit rejects missing or invalid suite and case durations', () => {
+  for (const durationMs of [undefined, null, '1', NaN, Infinity, -0.5]) {
+    const invalidRun = { ...sample, durationMs };
+    const invalidCase = {
+      ...sample, results: [{ ...sample.results[0], durationMs }, sample.results[1]],
+    };
+    assert.throws(() => formatReport(invalidRun, 'junit'), /collection duration/i);
+    assert.throws(() => formatReport(invalidCase, 'junit'), /case duration/i);
+  }
+});
+
+test('JUnit preserves numeric time rounding and zero; other formats stay compatible', () => {
+  assert.match(formatReport(sample, 'junit'), /<testsuite[^>]* time="0.035"/);
+  const untimed = { ...sample, durationMs: undefined };
+  assert.deepEqual(JSON.parse(formatReport(untimed, 'json')), JSON.parse(JSON.stringify(untimed)));
+  assert.equal(formatReport(untimed, 'markdown'), formatReport(sample, 'markdown'));
+  const zero = {
+    ...sample, durationMs: 0, results: [{ ...sample.results[0], durationMs: 0 }, sample.results[1]],
+  };
+  const xml = formatReport(zero, 'junit');
+  assert.match(xml, /<testsuite[^>]* time="0.000"/);
+  assert.match(xml, /<testcase name="healthy"[^>]* time="0.000"/);
+});

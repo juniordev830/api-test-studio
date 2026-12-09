@@ -89,17 +89,24 @@ export function toMarkdown(run) {
   return lines.join('\n') + '\n';
 }
 
+function junitDuration(durationMs, scope) {
+  if (!Number.isFinite(durationMs) || durationMs < 0) {
+    throw new TypeError('Invalid JUnit ' + scope + ' duration: expected finite, non-negative milliseconds');
+  }
+  return (durationMs / 1000).toFixed(3);
+}
+
 export function toJUnit(run) {
   validateRunResult(run);
   const lines = [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<testsuite name="' + xmlEscape(run.name) + '" tests="' + run.total +
       '" failures="' + run.failed + '" errors="0" time="' +
-      (run.durationMs / 1000).toFixed(3) + '">',
+      junitDuration(run.durationMs, 'collection') + '">',
   ];
   for (const item of run.results) {
     lines.push('  <testcase name="' + xmlEscape(item.id) +
-      '" classname="api-test-studio" time="' + (item.durationMs / 1000).toFixed(3) + '">');
+      '" classname="api-test-studio" time="' + junitDuration(item.durationMs, 'case') + '">');
     if (!item.passed) {
       const last = item.attempts.at(-1);
       const reason = [last?.error, ...(last?.checks ?? [])
