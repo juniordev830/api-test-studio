@@ -4,6 +4,34 @@
 
 Ferramenta CLI Node.js 22 para verificar status de endpoints REST, sem dependências externas. Timeout de 5 segundos e redirecionamentos desativados.
 
+## Mapa da arquitetura
+
+<!-- mapa-arquitetura: referencia-2026-12-17 -->
+
+A [CLI de coleções](src/collection-cli.js) valida a configuração e verifica os endpoints informados pelo usuário. O [verificador legado](src/cli.js) continua independente e usa [`src/test-api.js`](src/test-api.js).
+
+```mermaid
+flowchart TD
+  subgraph MAPA["Fluxo do projeto"]
+    A("Coleção JSON<br/>examples/collection.json")
+    B("CLI de coleções<br/>src/collection-cli.js")
+    C("Validação e execução<br/>src/collection.js")
+    D("Verificações de resposta<br/>src/assertions.js")
+    E("Geração de relatório<br/>src/report.js")
+    F("Terminal ou arquivo solicitado<br/>JSON, Markdown ou JUnit")
+    A -->|"alimenta"| B
+    B -->|"valida e executa com"| C
+    C -->|"avalia respostas com"| D
+    B -->|"envia resultados para"| E
+    E -->|"formata"| F
+  end
+  classDef card fill:#f1f3ff,stroke:#8b80ad,color:#222440
+  classDef output fill:#e6f4ea,stroke:#82a993,color:#20362b
+  class A,B,C,D,E card
+  class F output
+  style MAPA fill:#e4e8fb,stroke:#9b8cba,color:#232642
+```
+
 ## Estado
 
 **MVP funcional / projeto inicial de portfólio.** Implementa o núcleo descrito abaixo, mas não é produto pronto para produção.
