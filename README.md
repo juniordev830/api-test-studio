@@ -2,7 +2,7 @@
 
 **Navegação** · [Estado](#estado) · [Como executar](#como-executar) · [Testes](#testes) · [Código e estudo](docs/ENGENHARIA_REVERSA.md)
 
-Ferramenta CLI Node.js 22 para verificar status de endpoints REST, sem dependências externas. Timeout de 5 segundos e redirecionamentos desativados.
+Ferramenta CLI Node.js 22 para verificar endpoints REST e coleções de testes, sem dependências externas. O verificador individual usa timeout padrão de 5 segundos; os redirecionamentos são desativados.
 
 ## Mapa da arquitetura
 
@@ -14,11 +14,15 @@ A [CLI de coleções](src/collection-cli.js) valida a configuração e verifica 
 flowchart TD
   subgraph MAPA["Fluxo do projeto"]
     A("Coleção JSON<br/>examples/collection.json")
-    B("CLI de coleções<br/>src/collection-cli.js")
+    B("CLI e destino de relatório<br/>src/collection-cli.js")
+    U("URL e opções<br/>src/cli.js")
+    L("Verificação individual<br/>src/test-api.js")
     C("Validação e execução<br/>src/collection.js")
     D("Verificações de resposta<br/>src/assertions.js")
     E("Geração de relatório<br/>src/report.js")
     F("Terminal ou arquivo solicitado<br/>JSON, Markdown ou JUnit")
+    U -->|"verifica"| L
+    L -->|"JSON e código de saída"| F
     A -->|"alimenta"| B
     B -->|"valida e executa com"| C
     C -->|"avalia respostas com"| D
@@ -27,9 +31,10 @@ flowchart TD
   end
   classDef card fill:#f1f3ff,stroke:#8b80ad,color:#222440
   classDef output fill:#e6f4ea,stroke:#82a993,color:#20362b
-  class A,B,C,D,E card
+  class A,B,C,D,E,U,L card
   class F output
   style MAPA fill:#e4e8fb,stroke:#9b8cba,color:#232642
+  linkStyle default stroke:#51466e,stroke-width:2px
 ```
 
 ## Estado
@@ -37,6 +42,22 @@ flowchart TD
 **MVP funcional / projeto inicial de portfólio.** Implementa o núcleo descrito abaixo, mas não é produto pronto para produção.
 
 ## Como executar
+
+### Primeiro teste: demonstração local
+
+Com Node.js 22+ instalado, execute na raiz do repositório:
+
+```bash
+npm run demo
+```
+
+O exemplo inicia um servidor fictício em uma porta livre de `127.0.0.1`,
+executa a coleção de exemplo pela CLI real e imprime JSON com dois cenários
+aprovados (GET /health, HEAD /ready). Não instala dependências, não exige
+outro servidor, não envia requisições externas e encerra o servidor ao sair.
+A coleção original não é modificada; a cópia temporária é descartada.
+
+### Teste de um endpoint próprio
 
 ```bash
 node src/cli.js http://127.0.0.1:3000/health 200
@@ -63,11 +84,11 @@ O GitHub Actions executa os testes automaticamente em pushes e pull requests.
 
 ## Segurança e limitações
 
-O usuário escolhe a URL; não execute sobre sistemas sem autorização. MVP é CLI para um endpoint por chamada, não é um test runner completo nem interface web.
+O usuário escolhe a URL; não execute sobre sistemas sem autorização. O MVP inclui verificações individuais e coleções limitadas a GET/HEAD; não possui interface web nem oferece cobertura completa de testes de APIs.
 
 ## Evolução planejada
 
-Adicionar coleções JSON, assertions de esquema, execução concorrente com limites e frontend React + Playwright.
+Evoluir para assertions de esquema e, se houver necessidade, uma interface web. Coleções JSON e execução concorrente limitada já estão implementadas.
 
 ---
 Projeto de Engenharia de Software mantido na conta [juniordev830](https://github.com/juniordev830).
@@ -76,7 +97,7 @@ Projeto de Engenharia de Software mantido na conta [juniordev830](https://github
 
 Veja o [roteiro de testes e manutenção](docs/GUIA_DE_VALIDACAO.md) para validar mudanças com comandos e cenários específicos deste projeto.
 
-## Coleções de testes HTTP (novo)
+## Coleções de testes HTTP
 
 O verificador original de um endpoint continua disponível. O novo runner permite
 executar **até 100 cenários** por coleção JSON, com **1 a 8 workers**, tentativas
@@ -92,11 +113,15 @@ npm test
 ```
 
 O exemplo assume endpoints locais em 127.0.0.1:3000; ajuste para sua aplicação.
+Informe `--concurrency` em dígitos decimais, de 1 a 8; expoentes, hexadecimal e espaços são rejeitados. Um `--output` explicitamente vazio também é erro, em vez de redirecionar o relatório ao terminal.
 O runner não inicia servidores nem faz chamadas remotas durante os testes automatizados.
 Saída: código 0 para sucesso, 1 para falhas de assertions e 2 para entrada inválida.
 `--output` cria um arquivo novo e nunca substitui arquivos existentes. Se o
-destino já existir (inclusive links para a entrada), a CLI retorna 2 e pede outro
-caminho. Use nomes diferentes para conservar o histórico de execuções.
+destino já existir (inclusive links para a entrada), a CLI retorna 2 antes de
+fazer requisições. A gravação exclusiva final continua protegendo contra
+concorrência: se outra execução criar o destino durante as consultas, o relatório
+não será sobrescrito, mas essas consultas já poderão ter ocorrido. Use nomes
+diferentes para conservar o histórico de execuções.
 
 ### Estrutura da coleção
 
@@ -134,7 +159,7 @@ corpo de resposta ou valores de cabeçalhos potencialmente sensíveis.
   Duplicatas no mesmo objeto são rejeitadas; o limite de 20 cabeçalhos vale
   também após combinar os padrões e o cenário.
 - Até 1 MiB de corpo por resposta, interrompendo leitura ao atingir o limite.
-- Arquivo JSON regular em UTF-8 até 128 KiB, com campos desconhecidos rejeitados.
+- Arquivo JSON regular em UTF-8 até 128 KiB, com campos desconhecidos rejeitados. Em Linux, arquivos especiais como FIFOs são recusados sem aguardar um produtor.
   A leitura é limitada antes de interpretar o JSON, inclusive se o arquivo
   crescer durante a operação. UTF-8 inválido é rejeitado sem substituir caracteres.
 - O runner **não isola destinos de rede**: não execute coleções não confiáveis,
