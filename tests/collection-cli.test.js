@@ -13,7 +13,9 @@ const output = () => {
 
 async function withFixture(callback) {
   const dir = await mkdtemp(join(tmpdir(), 'api-test-studio-'));
+  let requests = 0;
   const server = createServer((req, res) => {
+    requests++;
     res.writeHead(req.url === '/healthy' ? 200 : 503, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ status: req.url === '/healthy' ? 'ok' : 'down' }));
   }).listen(0, '127.0.0.1');
@@ -29,7 +31,7 @@ async function withFixture(callback) {
         { id: 'failure', url: base + '/error', expectedStatus: 503 },
       ],
     }));
-    return await callback({ dir, file, base });
+    return await callback({ dir, file, base, requestCount: () => requests });
   } finally {
     await new Promise(resolve => server.close(resolve));
     await rm(dir, { recursive: true, force: true });
@@ -51,6 +53,10 @@ test('rejects unsupported CLI flags and invalid concurrency', () => {
     ['--file', 'x', '--concurrency', '0'],
     ['--file', 'x', '--concurrency', '9'],
     ['--file', 'x', '--concurrency', '2.5'],
+    ['--file', 'x', '--concurrency', '2e0'],
+    ['--file', 'x', '--concurrency', '0x2'],
+    ['--file', 'x', '--concurrency', ' 2 '],
+    ['--file', 'x', '--output', ''],
     ['--file', 'x', '--unexpected'],
     ['--file', 'x', 'unexpected'],
     ['--file', 'x', '--output', 'x'],
@@ -140,7 +146,7 @@ test('writes a JUnit report to disk instead of stdout', async () => {
 });
 
 test('refuses to overwrite an existing report', async () => {
-  await withFixture(async ({ dir, file }) => {
+  await withFixture(async ({ dir, file, requestCount }) => {
     const target = join(dir, 'existing.json');
     await writeFile(target, 'previous report');
     const stderr = output();
@@ -148,6 +154,7 @@ test('refuses to overwrite an existing report', async () => {
     assert.equal(exit, 2);
     assert.equal(await readFile(target, 'utf8'), 'previous report');
     assert.match(stderr.text, /already exists/);
+    assert.equal(requestCount(), 0, 'existing output must fail before HTTP requests');
   });
 });
 
@@ -199,4 +206,58 @@ test('returns exit code two for input errors and displays help', async () => {
   assert.equal(stdout.text, HELP + '\n');
   assert.equal(await runCli([], { stdout: output(), stderr }), 2);
   assert.match(stderr.text, /--file is required/);
+});
+
+test('does not read the collection or print a report when output or concurrency is invalid', async () => {
+  for (const flags of [['--output', ''], ['--concurrency', '2e0'], ['--concurrency', '0x2']]) {
+    const stdout = output();
+    const stderr = output();
+    const code = await runCli(['--file', './fixture-absent.json', ...flags], { stdout, stderr });
+    assert.equal(code, 2);
+    assert.equal(stdout.text, '');
+    assert.match(stderr.text, /--output|--concurrency/);
+  }
+});
+
+test('the executable writes JUnit once, then refuses the same report before HTTP', async () => {
+  const { execFile } = await import('node:child_process');
+  const { promisify } = await import('node:util');
+  const { fileURLToPath } = await import('node:url');
+  const execute = promisify(execFile);
+  const cli = fileURLToPath(new URL('../src/collection-cli.js', import.meta.url));
+  await withFixture(async ({ dir, file, requestCount }) => {
+    const target = join(dir, 'junit.xml');
+    const input = await readFile(file);
+    const args = [cli, '--file', file, '--concurrency', '2', '--format', 'junit', '--output', target];
+    const first = await execute(process.execPath, args);
+    assert.equal(first.stdout, '');
+    assert.match(first.stderr, /Report written/);
+    const report = await readFile(target);
+    assert.match(report.toString(), /tests="2"/);
+    const count = requestCount();
+    assert.equal(count, 2);
+    await assert.rejects(execute(process.execPath, args), error => {
+      assert.equal(error.code, 2);
+      assert.match(error.stderr, /already exists/);
+      return true;
+    });
+    assert.equal(requestCount(), count);
+    assert.deepEqual(await readFile(target), report);
+    assert.deepEqual(await readFile(file), input);
+  });
+});
+
+test('executable rejects a named pipe without waiting for a writer', { skip: process.platform !== 'linux' }, async () => {
+  const { execFileSync, spawnSync } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
+  await withFixture(async ({ dir, requestCount }) => {
+    const pipe = join(dir, 'collection.fifo');
+    execFileSync('mkfifo', [pipe]);
+    const cli = fileURLToPath(new URL('../src/collection-cli.js', import.meta.url));
+    const result = spawnSync(process.execPath, [cli, '--file', pipe], { encoding: 'utf8', timeout: 2000 });
+    assert.equal(result.status, 2, String(result.error));
+    assert.match(result.stderr, /regular file/);
+    assert.equal(result.stdout, '');
+    assert.equal(requestCount(), 0);
+  });
 });

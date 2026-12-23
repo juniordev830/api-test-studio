@@ -1,4 +1,5 @@
-import { open, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { lstat, open, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -39,19 +40,24 @@ export function parseOptions(argv) {
   if (!['json', 'markdown', 'junit'].includes(format)) {
     throw new RangeError('--format must be json, markdown or junit');
   }
+  if (values.concurrency !== undefined && !/^[0-9]+$/.test(values.concurrency)) {
+    throw new RangeError('--concurrency must be a decimal integer from 1 to 8');
+  }
   const concurrency = values.concurrency === undefined ? 2 : Number(values.concurrency);
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 8) {
     throw new RangeError('--concurrency must be from 1 to 8');
   }
   const file = resolve(values.file);
-  const output = values.output ? resolve(values.output) : null;
+  if (values.output === '') throw new TypeError('--output requires a nonempty path');
+  const output = values.output === undefined ? null : resolve(values.output);
   if (output && file === output) throw new TypeError('Output must not overwrite input');
   return { file, format, output, concurrency };
 }
 
 export async function loadCollection(file) {
   const limit = 128 * 1024;
-  const handle = await open(file, 'r');
+  // On POSIX, opening a FIFO for reading may block before stat().
+  const handle = await open(file, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
   let raw;
   try {
     const info = await handle.stat();
@@ -90,6 +96,16 @@ export async function runCli(argv, io = {}) {
       return 0;
     }
     const collection = await loadCollection(options.file);
+    if (options.output) {
+      // Fail before making requests when a report already exists. The final
+      // exclusive creation is still required for competing writers.
+      try {
+        await lstat(options.output);
+        throw new Error('Output already exists; choose a new report path');
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+      }
+    }
     const result = await runCollection(collection, { concurrency: options.concurrency });
     const report = formatReport(result, options.format);
     if (options.output) {
