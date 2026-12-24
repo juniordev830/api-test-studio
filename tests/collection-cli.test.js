@@ -304,3 +304,43 @@ test('does not echo unknown keys or duplicate identifiers in validation errors',
     }
   });
 });
+
+test('counts format emits aggregate data and generic file diagnostics without private paths', async () => {
+  await withFixture(async ({ dir, file, requestCount }) => {
+    const input = JSON.parse(await readFile(file, 'utf8'));
+    input.name = 'PRIVATE-NAME';
+    input.cases[0].id = 'PRIVATE-ID';
+    input.cases[1].expectedStatus = 200;
+    await writeFile(file, JSON.stringify(input));
+    const stdout = output(), stderr = output();
+    assert.equal(await runCli(['--file', file, '--format', 'counts'], { stdout, stderr }), 1);
+    assert.deepEqual(JSON.parse(stdout.text), { total: 2, passed: 1, failed: 1, success: false });
+    assert.doesNotMatch(stdout.text + stderr.text, /PRIVATE/);
+    const target = join(dir, 'PRIVATE-PATH.json');
+    const before = requestCount();
+    const diagnostics = output();
+    assert.equal(await runCli(['--file', file, '--format=counts', '--output', target], { stdout: output(), stderr: diagnostics }), 1);
+    assert.doesNotMatch(diagnostics.text, /PRIVATE|api-test-studio-/);
+    const { stat } = await import('node:fs/promises');
+    if (process.platform !== 'win32') assert.equal((await stat(target)).mode & 0o077, 0);
+    const error = output();
+    assert.equal(await runCli(['--file', file, '--format', 'counts', '--output', target], { stdout: output(), stderr: error }), 2);
+    assert.doesNotMatch(error.text, /PRIVATE|api-test-studio-/);
+    assert.equal(requestCount(), before + 2);
+    const absent = output();
+    assert.equal(await runCli(['--file', join(dir, 'PRIVATE-MISSING'), '--format', 'counts'], { stdout: output(), stderr: absent }), 2);
+    assert.doesNotMatch(absent.text, /PRIVATE|api-test-studio-/);
+  });
+});
+
+test('argument parser errors do not reflect private unknown option names or values', async () => {
+  for (const format of ['json', 'markdown', 'junit', 'counts']) {
+    const stdout = output(), stderr = output();
+    const code = await runCli(['--file', 'fixture.json', '--format', format,
+      '--PRIVATE-OPTION=PRIVATE-VALUE'], { stdout, stderr });
+    assert.equal(code, 2);
+    assert.equal(stdout.text, '');
+    assert.match(stderr.text, /Invalid CLI option or missing value/);
+    assert.doesNotMatch(stderr.text, /PRIVATE/);
+  }
+});

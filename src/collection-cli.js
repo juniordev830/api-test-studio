@@ -12,7 +12,7 @@ export const HELP = [
   '',
   'Options:',
   '  --file PATH          JSON collection (required)',
-  '  --format FORMAT      json | markdown | junit (default json)',
+  '  --format FORMAT      json | markdown | junit | counts (default json)',
   '  --output PATH        Create a new report file (never overwrite)',
   '  --concurrency N      Concurrent cases, 1 to 8 (default 2)',
   '  --help               Show this help',
@@ -21,24 +21,31 @@ export const HELP = [
 ].join('\n');
 
 export function parseOptions(argv) {
-  const { values, positionals } = parseArgs({
-    args: argv,
-    strict: true,
-    allowPositionals: true,
-    options: {
-      file: { type: 'string' },
-      format: { type: 'string' },
-      output: { type: 'string' },
-      concurrency: { type: 'string' },
-      help: { type: 'boolean' },
-    },
-  });
+  let parsed;
+  try {
+    parsed = parseArgs({
+      args: argv,
+      strict: true,
+      allowPositionals: true,
+      options: {
+        file: { type: 'string' },
+        format: { type: 'string' },
+        output: { type: 'string' },
+        concurrency: { type: 'string' },
+        help: { type: 'boolean' },
+      },
+    });
+  } catch {
+    // Node's parser errors can contain untrusted option names or values.
+    throw new TypeError('Invalid CLI option or missing value; use --help');
+  }
+  const { values, positionals } = parsed;
   if (positionals.length) throw new TypeError('Unexpected positional arguments');
   if (values.help) return { help: true };
   if (!values.file) throw new TypeError('--file is required');
   const format = values.format ?? 'json';
-  if (!['json', 'markdown', 'junit'].includes(format)) {
-    throw new RangeError('--format must be json, markdown or junit');
+  if (!['json', 'markdown', 'junit', 'counts'].includes(format)) {
+    throw new RangeError('--format must be json, markdown, junit or counts');
   }
   if (values.concurrency !== undefined && !/^[0-9]+$/.test(values.concurrency)) {
     throw new RangeError('--concurrency must be a decimal integer from 1 to 8');
@@ -114,8 +121,10 @@ export async function loadCollection(file) {
 export async function runCli(argv, io = {}) {
   const stdout = io.stdout ?? process.stdout;
   const stderr = io.stderr ?? process.stderr;
+  let counts = false;
   try {
     const options = parseOptions(argv);
+    counts = options.format === 'counts';
     if (options.help) {
       stdout.write(HELP + '\n');
       return 0;
@@ -136,20 +145,20 @@ export async function runCli(argv, io = {}) {
     if (options.output) {
       try {
         // Exclusive creation also rejects aliases to input and concurrent writers.
-        await writeFile(options.output, report, { encoding: 'utf8', flag: 'wx' });
+        await writeFile(options.output, report, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
       } catch (error) {
         if (error.code === 'EEXIST') {
           throw new Error('Output already exists; choose a new report path');
         }
         throw error;
       }
-      stderr.write('Report written to ' + options.output + '\n');
+      stderr.write(counts ? 'Report written.\n' : 'Report written to ' + options.output + '\n');
     } else {
       stdout.write(report);
     }
     return result.success ? 0 : 1;
   } catch (error) {
-    stderr.write('Error: ' + error.message + '\n');
+    stderr.write(counts ? 'Error: collection or report operation refused.\n' : 'Error: ' + error.message + '\n');
     return 2;
   }
 }

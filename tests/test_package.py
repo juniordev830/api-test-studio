@@ -1,0 +1,87 @@
+"""Exercise clean extracted package with the disposable loopback demo."""
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import threading
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / 'scripts/package_cli.py'
+
+
+class SyntheticHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json')
+        self.end_headers()
+        self.wfile.write(b'{"ok":true}')
+
+    def log_message(self, *_args):
+        pass
+
+
+class PackageTest(unittest.TestCase):
+    def test_reproducible_package_and_demo(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a, b = root / 'first.zip', root / 'second.zip'
+            for target in (a, b):
+                subprocess.run([sys.executable, str(SCRIPT), str(target)], check=True)
+            self.assertEqual(a.read_bytes(), b.read_bytes())
+            before = a.read_bytes()
+            result = subprocess.run([sys.executable, str(SCRIPT), str(a)], capture_output=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertEqual(a.read_bytes(), before)
+            with zipfile.ZipFile(a) as archive:
+                self.assertIsNone(archive.testzip())
+                prefix = 'api-test-studio-0.1.0/'
+                expected = {
+                    'package.json', 'src/assertions.js', 'src/cli.js', 'src/collection-cli.js',
+                    'src/collection.js', 'src/report-url.js', 'src/report.js', 'src/test-api.js',
+                    'examples/collection.json', 'examples/demo.mjs', 'docs/USO_CANDIDATO.md',
+                    'SHA256SUMS',
+                }
+                self.assertEqual(set(archive.namelist()), {prefix + name for name in expected})
+                archive.extractall(root)
+            app = root / prefix
+            for line in (app / 'SHA256SUMS').read_text().splitlines():
+                digest, name = line.split('  ', 1)
+                self.assertEqual(hashlib.sha256((app / name).read_bytes()).hexdigest(), digest)
+            result = subprocess.run(['node', 'examples/demo.mjs'], cwd=app,
+                                    capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            report = json.loads(result.stdout)
+            self.assertEqual((report['total'], report['passed'], report['failed']), (2, 2, 0))
+
+            # Exercise counts from the extracted executable, not source checkout.
+            with HTTPServer(('127.0.0.1', 0), SyntheticHandler) as server:
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    source = root / 'PRIVATE-COLLECTION.json'
+                    source.write_text(json.dumps({
+                        'name': 'PRIVATE-NAME', 'cases': [{
+                            'id': 'PRIVATE-ID',
+                            'url': f'http://127.0.0.1:{server.server_port}/PRIVATE-PATH',
+                            'expectedStatus': 503,
+                        }],
+                    }))
+                    result = subprocess.run(
+                        ['node', 'src/collection-cli.js', '--file', str(source), '--format', 'counts'],
+                        cwd=app, capture_output=True, text=True, timeout=30)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertEqual(json.loads(result.stdout),
+                                     {'total': 1, 'passed': 0, 'failed': 1, 'success': False})
+                    self.assertNotIn('PRIVATE', result.stdout + result.stderr)
+                finally:
+                    server.shutdown()
+                    thread.join(timeout=5)
+
+
+if __name__ == '__main__':
+    unittest.main()

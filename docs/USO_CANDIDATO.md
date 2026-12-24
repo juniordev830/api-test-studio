@@ -1,0 +1,36 @@
+# API Test Studio — candidato CLI local 0.1.0
+
+Requer Node.js 22 (sem dependências npm de execução); extraia em pasta nova
+e privada e confira o manifesto com `sha256sum -c SHA256SUMS` na pasta extraída.
+O manifesto comprova integridade, não autoria. O pacote não inclui runtime,
+credenciais, arquivos do operador, relatórios nem workflows.
+
+```sh
+node src/collection-cli.js --help
+npm run demo
+```
+
+O demo cria um servidor descartável em 127.0.0.1 e usa somente duas consultas
+fictícias. Para uma coleção própria/autorizada, copie o exemplo para fora do
+diretório do programa, adapte URLs e asserções e execute:
+
+```sh
+node src/collection-cli.js --file /pasta-privada/colecao.json --format counts
+```
+
+O formato counts retorna apenas total, aprovados, reprovados e sucesso.
+O modo detalhado inclui origem/caminho, nomes de casos, tempos e mensagens.
+Não coloque dados privados nesses campos, não publique coleções/resultados,
+não faça chamadas a sistemas que você não tenha autorização para testar.
+As consultas podem alcançar destinos privados ou públicos indicados pelo
+operador; não há sandbox de rede. Não é serviço para receber coleções de
+terceiros. O modo counts não elimina logs de rede, histórico do shell nem
+inferência contextual por contagens.
+
+O código de saída é 0 (tudo aprovado), 1 (falhas de asserção) ou 2 (erro).
+Para reverter, conserve a pasta anterior e execute novamente a versão anterior
+com os mesmos dados externos/testes; não substitua relatórios existentes.
+
+O repositório não declara licença autoral de distribuição. Este candidato
+local não constitui autorização comercial. O runtime Node.js é fornecido
+separadamente pelo operador e não faz parte do ZIP.

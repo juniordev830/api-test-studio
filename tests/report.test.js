@@ -166,3 +166,17 @@ test('JUnit strips all XML 1.0 forbidden characters preserving Unicode symbols',
   assert.match(xml, /Teste😀/);
   assert.doesNotMatch(xml, /[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u);
 });
+
+test('counts report allows only aggregate numeric data, never user-controlled strings', () => {
+  const run = structuredClone(sample);
+  run.name = 'PRIVATE-COLLECTION';
+  run.results[0].id = 'PRIVATE-ID';
+  run.results[1].url = 'http://localhost/PRIVATE-URL';
+  run.results[1].attempts[0].checks[0].message = 'PRIVATE-ASSERTION';
+  run.results[1].attempts[0].error = 'PRIVATE-ERROR';
+  run.extra = 'PRIVATE-EXTRA';
+  const result = formatReport(run, 'counts');
+  assert.deepEqual(JSON.parse(result), { total: 2, passed: 1, failed: 1, success: false });
+  assert.doesNotMatch(result, /PRIVATE/);
+  assert.throws(() => formatReport({...run, passed: 2}, 'counts'), /Invalid collection run result|totals/i);
+});
