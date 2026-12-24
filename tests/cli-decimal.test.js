@@ -48,3 +48,11 @@ test('invalid URL diagnosis does not print the submitted URL', () => {
   assert.match(result.stderr, /Invalid URL/);
   assert.doesNotMatch(result.stderr, /PRIVATE|\x1b/);
 });
+
+test('single-endpoint parser does not reflect unknown option names or values', () => {
+  const result = run('--PRIVATE-OPTION=PRIVATE-VALUE');
+  assert.equal(result.status, 2);
+  assert.equal(result.stdout, '');
+  assert.match(result.stderr, /Invalid CLI option or missing value/);
+  assert.doesNotMatch(result.stderr, /PRIVATE/);
+});

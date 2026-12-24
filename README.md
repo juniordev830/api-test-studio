@@ -20,7 +20,7 @@ flowchart TD
     C("Validação e execução<br/>src/collection.js")
     D("Verificações de resposta<br/>src/assertions.js")
     E("Geração de relatório<br/>src/report.js")
-    F("Terminal ou arquivo solicitado<br/>JSON, Markdown ou JUnit")
+    F("Terminal ou arquivo solicitado<br/>JSON, Markdown, JUnit ou contagens")
     U -->|"verifica"| L
     L -->|"JSON e código de saída"| F
     A -->|"alimenta"| B
@@ -101,7 +101,7 @@ Veja o [roteiro de testes e manutenção](docs/GUIA_DE_VALIDACAO.md) para valida
 
 O verificador original de um endpoint continua disponível. O novo runner permite
 executar **até 100 cenários** por coleção JSON, com **1 a 8 workers**, tentativas
-limitadas (0–3 retries) e relatórios JSON, Markdown ou JUnit XML.
+limitadas (0–3 retries) e relatórios JSON, Markdown, JUnit ou contagens XML.
 
 Execute sua API local e depois:
 
@@ -109,6 +109,7 @@ Execute sua API local e depois:
 node src/collection-cli.js --file examples/collection.json
 node src/collection-cli.js --file examples/collection.json --concurrency 4 --format markdown
 node src/collection-cli.js --file examples/collection.json --format junit --output junit.xml
+node src/collection-cli.js --file examples/collection.json --format counts
 npm test
 ```
 
@@ -147,7 +148,15 @@ Cada cenário compara também o status esperado, mesmo sem assertions explícita
 O matcher `duration` mede cada tentativa até terminar a leitura do corpo
 (em HEAD, apenas até receber os cabeçalhos). A duração total do cenário inclui
 as esperas entre tentativas; essas esperas não entram na duração de cada tentativa.
-Os relatórios contêm status, duração, tentativas e falhas, mas não armazenam o
+Use `--format counts` para gerar somente JSON agregado com `total`, `passed`,
+`failed` e `success`, sem nome, ID, URL, caminho, mensagens de falha ou
+aferições temporais. Após interpretar as opções, erros operacionais nesse
+modo e a confirmação de gravação não expõem caminhos. Relatórios novos são
+criados com modo 0600 em POSIX; no Windows, proteja a pasta com ACLs. Os
+argumentos do shell, histórico, rede e logs do servidor continuam fora desse
+controle; contagens pequenas podem revelar informação contextual.
+
+Os relatórios detalhados contêm status, duração, tentativas e falhas, mas não armazenam o
 corpo de resposta ou valores de cabeçalhos potencialmente sensíveis. A URL
 reportada, também na CLI individual, conserva origem e caminho, mas omite
 toda a query string; o pedido HTTP usa a URL original. Assim, relatórios não
@@ -190,3 +199,34 @@ Os JSON Pointers em assertions são limitados a 1.024 caracteres e 64 segmentos 
 ## Código e roteiro de estudo
 
 Qual é a diferença entre falha de transporte, falha de asserção e erro de configuração? O [guia de engenharia reversa](docs/ENGENHARIA_REVERSA.md) reúne o mapa dos módulos e uma pergunta técnica baseada no projeto.
+
+## Candidato CLI local 0.1.0
+
+Sem dependências npm de execução. Crie dois candidatos em destinos novos
+para verificar a reprodução, sem rede, instalação ou publicação:
+
+```sh
+mkdir -p build
+python3 scripts/package_cli.py build/api-test-studio-0.1.0.zip
+python3 tests/test_package.py -v
+```
+
+A receita inclui somente módulos CLI, manifesto, exemplo sintético conferido por hash e
+[guia de instalação/uso/reversão](docs/USO_CANDIDATO.md).
+O teste extrai em pasta nova, verifica todos os hashes e executa o demo
+HTTP real de loopback. Não inclui dados do operador, runtime Node.js nem
+relatórios. O repositório não declara licença autoral; direitos de
+distribuição comercial permanecem pendentes.
+
+Medição local em Linux x86-64, Node.js 24.24.0, servidor HTTP descartável
+em loopback e concorrência 4. Duas execuções de aquecimento, 10 amostras
+por tamanho, incluindo consultas, asserções e geração de contagens.
+
+| Casos | Mediana (ms) | Máximo (ms) |
+| ---: | ---: | ---: |
+| 10 | 4,94 | 6,83 |
+| 50 | 21,19 | 40,66 |
+| 100 | 25,98 | 75,28 |
+
+Execute `node scripts/benchmark-local.mjs`. Não mede serviços remotos,
+carga concorrente de múltiplos operadores nem garante SLA.

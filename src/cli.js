@@ -9,10 +9,16 @@ function decimal(value, label) {
 }
 
 try {
-  const { values, positionals } = parseArgs({
-    allowPositionals: true,
-    options: { method: { type: 'string' }, timeout: { type: 'string' }, 'max-duration': { type: 'string' }, 'content-type': { type: 'string' } },
-  });
+  let parsed;
+  try {
+    parsed = parseArgs({
+      allowPositionals: true,
+      options: { method: { type: 'string' }, timeout: { type: 'string' }, 'max-duration': { type: 'string' }, 'content-type': { type: 'string' } },
+    });
+  } catch {
+    throw new TypeError('Invalid CLI option or missing value; see usage in README');
+  }
+  const { values, positionals } = parsed;
   if (positionals.length < 1 || positionals.length > 2) {
     throw new Error('Usage: node src/cli.js URL [status] [--method GET|HEAD] [--timeout ms] [--max-duration ms] [--content-type MIME]');
   }

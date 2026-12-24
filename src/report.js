@@ -122,6 +122,11 @@ export function toJUnit(run) {
 
 export function formatReport(run, format = 'json') {
   switch (format) {
+    case 'counts': {
+      validateRunResult(run);
+      const { total, passed, failed } = run;
+      return JSON.stringify({ total, passed, failed, success: failed === 0 }) + '\n';
+    }
     case 'json': return toJson(run);
     case 'markdown': return toMarkdown(run);
     case 'junit': return toJUnit(run);

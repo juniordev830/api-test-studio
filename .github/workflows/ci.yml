@@ -17,3 +17,5 @@ jobs:
         with:
           node-version: '22'
       - run: npm test
+      - run: python3 tests/test_package.py -v
+      - run: node scripts/benchmark-local.mjs
