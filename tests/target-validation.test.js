@@ -21,3 +21,12 @@ test('accepts a normal HTTP target and returns the observed status', async () =>
   assert.equal(result.passed, true);
   assert.equal(result.actualStatus, 200);
 });
+
+test('single endpoint preserves the request query but omits it from result', async () => {
+  const result = await checkEndpoint('http://127.0.0.1/health?token=secret-test-value', 200, async url => {
+    assert.equal(url.search, '?token=secret-test-value');
+    return { status: 200, body: null };
+  });
+  assert.equal(result.url, 'http://127.0.0.1/health');
+  assert.doesNotMatch(JSON.stringify(result), /secret-test-value/);
+});

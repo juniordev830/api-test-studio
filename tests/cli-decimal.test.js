@@ -38,3 +38,13 @@ test('keeps decimal status and duration assertions working', () => {
   assert.equal(run('201').status, 1);
   assert.equal(run('600').status, 2);
 });
+
+test('invalid URL diagnosis does not print the submitted URL', () => {
+  const result = spawnSync(process.execPath,
+    ['--import', mock, cli, 'NOT-A-URL-PRIVATE\x1b[31m', '200'],
+    { encoding: 'utf8', timeout: 5000 });
+  assert.equal(result.status, 2);
+  assert.equal(result.stdout, '');
+  assert.match(result.stderr, /Invalid URL/);
+  assert.doesNotMatch(result.stderr, /PRIVATE|\x1b/);
+});

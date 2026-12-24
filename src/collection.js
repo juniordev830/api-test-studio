@@ -1,3 +1,4 @@
+import { reportUrl } from './report-url.js';
 import { isRecord, validateAssertions, evaluateAssertions } from './assertions.js';
 
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -9,7 +10,7 @@ const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
 function objectKeys(value, allowed, name) {
   if (!isRecord(value)) throw new TypeError(name + ' must be an object');
   for (const key of Object.keys(value)) {
-    if (!allowed.includes(key)) throw new TypeError('Unknown ' + name + ' field: ' + key);
+    if (!allowed.includes(key)) throw new TypeError('Unknown ' + name + ' field');
   }
 }
 
@@ -85,7 +86,7 @@ export function validateCollection(collection) {
     objectKeys(item, ['id', 'url', 'method', 'timeoutMs', 'expectedStatus',
       'retries', 'retryDelayMs', 'headers', 'assertions'], 'case');
     const id = label(item.id, 'Case id', 100);
-    if (ids.has(id)) throw new TypeError('Duplicate case id: ' + id);
+    if (ids.has(id)) throw new TypeError('Duplicate case id');
     ids.add(id);
     const url = validateTarget(item.url);
     const settings = validateSettings(Object.fromEntries(
@@ -186,7 +187,7 @@ export async function executeCase(testCase, options = {}) {
   }
   const last = attempts.at(-1);
   return {
-    id: testCase.id, url: testCase.url, method: testCase.method,
+    id: testCase.id, url: reportUrl(testCase.url), method: testCase.method,
     passed: last.passed, status: last.status ?? null,
     durationMs: Math.round((performance.now() - caseStartedAt) * 100) / 100,
     attempts,

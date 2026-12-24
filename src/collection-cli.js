@@ -54,6 +54,29 @@ export function parseOptions(argv) {
   return { file, format, output, concurrency };
 }
 
+// JSON.parse intentionally accepts duplicate members (last wins). Scan only
+// syntactically valid, bounded input, tracking keys within each object. Decode
+// key escapes so "name" and "\u006eame" cannot silently override each other.
+function rejectDuplicateKeys(text) {
+  const stack = [];
+  const colon = /\s*:/y;
+  for (const token of text.matchAll(/"(?:[^"\\]|\\[\s\S])*"|[{}\[\]]/g)) {
+    const value = token[0];
+    if (value === '{') stack.push(new Set());
+    else if (value === '[') stack.push(null);
+    else if (value === '}' || value === ']') stack.pop();
+    else {
+      colon.lastIndex = token.index + value.length;
+      if (stack.at(-1) && colon.test(text)) {
+        const key = JSON.parse(value);
+        const keys = stack.at(-1);
+        if (keys.has(key)) throw new TypeError('Duplicate JSON object key');
+        keys.add(key);
+      }
+    }
+  }
+}
+
 export async function loadCollection(file) {
   const limit = 128 * 1024;
   // On POSIX, opening a FIFO for reading may block before stat().
@@ -76,12 +99,14 @@ export async function loadCollection(file) {
   } finally {
     await handle.close();
   }
-  let parsed;
+  let parsed, text;
   try {
-    parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(raw));
+    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(raw);
+    parsed = JSON.parse(text);
   } catch {
     throw new TypeError('Collection file must contain valid JSON encoded as UTF-8');
   }
+  rejectDuplicateKeys(text);
   validateCollection(parsed);
   return parsed;
 }

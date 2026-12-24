@@ -157,3 +157,12 @@ test('JUnit preserves numeric time rounding and zero; other formats stay compati
   assert.match(xml, /<testsuite[^>]* time="0.000"/);
   assert.match(xml, /<testcase name="healthy"[^>]* time="0.000"/);
 });
+
+test('JUnit strips all XML 1.0 forbidden characters preserving Unicode symbols', () => {
+  const run = structuredClone(sample);
+  run.name = 'Teste😀\uFFFE\uFFFF\uD800\u0000';
+  run.results[1].attempts[0].checks[0].message = 'Falha\uFDD0\uDC00\u001F';
+  const xml = toJUnit(run);
+  assert.match(xml, /Teste😀/);
+  assert.doesNotMatch(xml, /[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u);
+});
