@@ -328,3 +328,15 @@ test('HEAD duration measures headers without downloading a body', async t => {
   assert.equal(result.passed, true);
   assert.equal(result.durationMs, 25);
 });
+
+test('sends full query on wire but removes query from collection result', async () => {
+  const target = 'http://127.0.0.1:1234/health?token=secret-test-value&scope=private';
+  const result = await runCollection(collection([one({ url: target })]), {
+    fetchImpl: async url => {
+      assert.equal(url, target);
+      return fakeResponse(200);
+    },
+  });
+  assert.equal(result.results[0].url, 'http://127.0.0.1:1234/health');
+  assert.doesNotMatch(JSON.stringify(result), /secret-test-value|scope=private/);
+});

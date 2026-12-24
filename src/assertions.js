@@ -65,7 +65,7 @@ function requireText(value, name, maximum = 500) {
 
 function requireAllowedKeys(value, keys) {
   for (const key of Object.keys(value)) {
-    if (!keys.includes(key)) throw new TypeError('Unknown assertion field: ' + key);
+    if (!keys.includes(key)) throw new TypeError('Unknown assertion field');
   }
 }
 

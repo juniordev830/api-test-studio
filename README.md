@@ -148,7 +148,12 @@ O matcher `duration` mede cada tentativa até terminar a leitura do corpo
 (em HEAD, apenas até receber os cabeçalhos). A duração total do cenário inclui
 as esperas entre tentativas; essas esperas não entram na duração de cada tentativa.
 Os relatórios contêm status, duração, tentativas e falhas, mas não armazenam o
-corpo de resposta ou valores de cabeçalhos potencialmente sensíveis.
+corpo de resposta ou valores de cabeçalhos potencialmente sensíveis. A URL
+reportada, também na CLI individual, conserva origem e caminho, mas omite
+toda a query string; o pedido HTTP usa a URL original. Assim, relatórios não
+expõem parâmetros de consulta (inclusive nomes e tokens). Não inclua segredos
+em caminhos, nomes de coleção, IDs ou nomes de assertions: esses campos
+continuam úteis para diagnóstico e não são anonimizados.
 
 ### Limites e segurança
 
@@ -159,14 +164,17 @@ corpo de resposta ou valores de cabeçalhos potencialmente sensíveis.
   Duplicatas no mesmo objeto são rejeitadas; o limite de 20 cabeçalhos vale
   também após combinar os padrões e o cenário.
 - Até 1 MiB de corpo por resposta, interrompendo leitura ao atingir o limite.
-- Arquivo JSON regular em UTF-8 até 128 KiB, com campos desconhecidos rejeitados. Em Linux, arquivos especiais como FIFOs são recusados sem aguardar um produtor.
+- Arquivo JSON regular em UTF-8 até 128 KiB, com campos desconhecidos e
+  chaves repetidas rejeitados antes de executar qualquer requisição. Mensagens
+  de validação não reproduzem chaves desconhecidas ou IDs duplicados. Em Linux, arquivos especiais como FIFOs são recusados sem aguardar um produtor.
   A leitura é limitada antes de interpretar o JSON, inclusive se o arquivo
   crescer durante a operação. UTF-8 inválido é rejeitado sem substituir caracteres.
 - O runner **não isola destinos de rede**: não execute coleções não confiáveis,
   nem aponte para serviços sem autorização; URLs de rede interna são permitidas
   intencionalmente para testes locais.
 - Repetições são limitadas, com execução apenas de métodos idempotentes.
-- JUnit escapa XML e Markdown escapa caracteres de tabela.
+- JUnit escapa XML e remove caracteres proibidos pelo XML 1.0, preservando
+  Unicode válido (incluindo emojis). Markdown escapa caracteres de tabela.
 
 ### Organização
 

@@ -261,3 +261,46 @@ test('executable rejects a named pipe without waiting for a writer', { skip: pro
     assert.equal(requestCount(), 0);
   });
 });
+
+test('rejects duplicate JSON keys before contacting an endpoint', async () => {
+  await withFixture(async ({ file, base, requestCount }) => {
+    for (const collection of [
+      '{"name":"first","name":"second","cases":[{"id":"a","url":' + JSON.stringify(base) + '}]}',
+      '{"name":"test","cases":[{"id":"a","url":' + JSON.stringify(base) + ',"headers":{"accept":"a","\\u0061ccept":"b"}}]}',
+    ]) {
+      await writeFile(file, collection);
+      const stdout = output(), stderr = output();
+      assert.equal(await runCli(['--file', file], { stdout, stderr }), 2);
+      assert.match(stderr.text, /duplicate/i);
+      assert.equal(requestCount(), 0);
+    }
+  });
+});
+
+test('does not echo unknown keys or duplicate identifiers in validation errors', async () => {
+  await withFixture(async ({ file, base, requestCount }) => {
+    const privateText = 'PRIVATE-KEY\x1b[31m';
+    const endpoint = { id: 'case', url: base + '/healthy' };
+    const inputs = [
+      [{ name: 'test', cases: [endpoint], [privateText]: 1 }, /Unknown collection field/],
+      [{ name: 'test', cases: [{ ...endpoint, [privateText]: 1 }] }, /Unknown case field/],
+      [{ name: 'test', cases: [{ ...endpoint, assertions: [
+        { kind: 'status', equals: 200, [privateText]: 1 },
+      ] }] }, /Unknown assertion field/],
+      [{ name: 'test', cases: [
+        { ...endpoint, id: privateText }, { ...endpoint, id: privateText },
+      ] }, /Duplicate case id/],
+    ];
+    for (const [input, message] of inputs) {
+      const original = JSON.stringify(input);
+      await writeFile(file, original);
+      const stdout = output(), stderr = output();
+      assert.equal(await runCli(['--file', file], { stdout, stderr }), 2);
+      assert.match(stderr.text, message);
+      assert.doesNotMatch(stderr.text, /PRIVATE-KEY|\x1b/);
+      assert.equal(stdout.text, '');
+      assert.equal(requestCount(), 0);
+      assert.equal(await readFile(file, 'utf8'), original);
+    }
+  });
+});

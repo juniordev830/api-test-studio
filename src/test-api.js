@@ -1,3 +1,4 @@
+import { reportUrl } from './report-url.js';
 /** Bounded API status checker. A developer explicitly chooses the endpoint. */
 export async function checkEndpoint(input, expectedStatus = 200, request = fetch, options = {}) {
   const url = new URL(input);
@@ -36,7 +37,7 @@ export async function checkEndpoint(input, expectedStatus = 200, request = fetch
   // Assertions use only response headers. Release streams that would otherwise stay unread.
   void response.body?.cancel().catch(() => {});
   return {
-    url: url.toString(),
+    url: reportUrl(url),
     expectedStatus,
     actualStatus: response.status,
     passed: statusPassed && durationPassed && contentTypePassed,
