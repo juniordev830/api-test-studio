@@ -344,3 +344,38 @@ test('argument parser errors do not reflect private unknown option names or valu
     assert.doesNotMatch(stderr.text, /PRIVATE/);
   }
 });
+
+test('rejects a final collection symlink before requests and preserves the original', { skip: process.platform === 'win32' }, async () => {
+  await withFixture(async ({ dir, file, requestCount }) => {
+    const original = await readFile(file);
+    const alias = join(dir, 'PRIVATE-ALIAS.json');
+    await symlink(file, alias);
+    const stdout = output(), stderr = output();
+    assert.equal(await runCli(['--file', alias], { stdout, stderr }), 2);
+    assert.match(stderr.text, /regular file/);
+    assert.doesNotMatch(stderr.text, /PRIVATE-ALIAS/);
+    assert.equal(stdout.text, '');
+    assert.equal(requestCount(), 0);
+    assert.deepEqual(await readFile(file), original);
+  });
+});
+
+test('file failures never include private paths in detailed formats', async () => {
+  await withFixture(async ({ dir, file, requestCount }) => {
+    const missing = join(dir, 'PRIVATE-MISSING', 'report.json');
+    const original = await readFile(file);
+    for (const format of ['json', 'markdown', 'junit']) {
+      for (const args of [
+        ['--file', missing],
+        ['--file', file, '--output', missing],
+      ]) {
+        const stdout = output(), stderr = output();
+        assert.equal(await runCli([...args, '--format', format], { stdout, stderr }), 2);
+        assert.equal(stdout.text, '');
+        assert.doesNotMatch(stderr.text, /PRIVATE-MISSING/);
+      }
+    }
+    assert.equal(requestCount(), 0);
+    assert.deepEqual(await readFile(file), original);
+  });
+});

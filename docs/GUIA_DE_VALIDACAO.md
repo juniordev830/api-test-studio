@@ -38,7 +38,7 @@ Para testar outro endpoint, use apenas um serviço próprio e autorizado:
 | Transporte | GET/HEAD, timeout, redirecionamento desativado, conexão recusada |
 | Coleção | Limites de concorrência, tentativas, corpo de resposta e assertions |
 | Relatórios | JSON, Markdown (campos de texto literal), JUnit, registros de falhas e saída sem sobrescrita |
-| Privacidade | Não emitir corpo nem cabeçalhos sensíveis; saída existente não dispara requisições |
+| Privacidade | Não emitir corpo nem cabeçalhos sensíveis; saída existente ou pai ausente não dispara requisições; entrada simbólica recusada e falhas de arquivo sem caminhos privados |
 
 ## Próximos limites
 

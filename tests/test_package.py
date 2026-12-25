@@ -88,6 +88,16 @@ class PackageTest(unittest.TestCase):
                     self.assertNotIn('SYNTHETIC-PRIVATE-DIAGNOSTIC',
                                      (result.stdout + result.stderr).upper())
 
+                    alias = root / 'PRIVATE-ALIAS.json'
+                    alias.symlink_to(source)
+                    for args in (['--file', str(alias)],
+                                 ['--file', str(source), '--output', str(root / 'PRIVATE-MISSING' / 'out.json')]):
+                        result = subprocess.run(['node', 'src/collection-cli.js', *args],
+                                                cwd=app, capture_output=True, text=True, timeout=30)
+                        self.assertEqual(result.returncode, 2, result.stderr)
+                        self.assertEqual(result.stdout, '')
+                        self.assertNotIn('PRIVATE', result.stderr)
+
                     source.write_text(json.dumps({
                         'name': 'Literal <em>fixture</em>', 'cases': [{
                             'id': 'label | [text](http://127.0.0.1/demo)',
