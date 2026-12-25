@@ -60,14 +60,14 @@ test('serializes JSON with optional pretty printing', () => {
   assert.equal(toJson(sample, false).includes('\n  '), false);
 });
 
-test('creates readable Markdown tables with escaped pipes', () => {
+test('creates readable Markdown tables with literal escaped punctuation', () => {
   const markdown = toMarkdown(sample);
-  assert.match(markdown, /Health & <status>/);
+  assert.match(markdown, /Health &#38; &#60;status&#62;/);
   assert.match(markdown, /Total: \*\*2\*\*/);
   assert.match(markdown, /healthy \| GET \| 200 \| PASS/);
-  assert.match(markdown, /error \\\| <xml>/);
+  assert.match(markdown, /error &#124; &#60;xml&#62;/);
   assert.match(markdown, /## Failures/);
-  assert.match(markdown, /Expected "200"/);
+  assert.match(markdown, /Expected &#34;200&#34;/);
 });
 
 test('creates valid XML escaping special characters in attributes', () => {
@@ -179,4 +179,16 @@ test('counts report allows only aggregate numeric data, never user-controlled st
   assert.deepEqual(JSON.parse(result), { total: 2, passed: 1, failed: 1, success: false });
   assert.doesNotMatch(result, /PRIVATE/);
   assert.throws(() => formatReport({...run, passed: 2}, 'counts'), /Invalid collection run result|totals/i);
+});
+
+test('Markdown treats collection labels and failed checks as literal text, not markup', () => {
+  const run = structuredClone(sample);
+  run.name = 'Título <em>literal</em> & [sample](http://127.0.0.1/example)';
+  run.results[1].id = 'id | *literal*\r\n<code>fixture</code>';
+  run.results[1].attempts[0].checks[0].message = 'Expected [text](http://127.0.0.1/demo)';
+  const report = toMarkdown(run);
+  assert.doesNotMatch(report, /<\/?(?:em|code)>|\[sample\]\(|\[text\]\(|http:\/\//);
+  assert.match(report, /Título &#60;em&#62;literal&#60;&#47;em&#62;/);
+  assert.match(report, /id &#124; &#42;literal&#42; &#60;code&#62;fixture&#60;&#47;code&#62;/);
+  assert.match(report, /Expected &#91;text&#93;&#40;http&#58;&#47;&#47;/);
 });

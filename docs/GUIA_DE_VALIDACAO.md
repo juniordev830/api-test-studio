@@ -37,7 +37,7 @@ Para testar outro endpoint, use apenas um serviço próprio e autorizado:
 | Entrada | URL inválida, opções decimais, UTF-8, 128 KiB e arquivos regulares |
 | Transporte | GET/HEAD, timeout, redirecionamento desativado, conexão recusada |
 | Coleção | Limites de concorrência, tentativas, corpo de resposta e assertions |
-| Relatórios | JSON, Markdown, JUnit, registros de falhas e saída sem sobrescrita |
+| Relatórios | JSON, Markdown (campos de texto literal), JUnit, registros de falhas e saída sem sobrescrita |
 | Privacidade | Não emitir corpo nem cabeçalhos sensíveis; saída existente não dispara requisições |
 
 ## Próximos limites
@@ -53,3 +53,10 @@ fornece esses controles. Nunca execute coleções não confiáveis.
 - [ ] Evidência de teste ou procedimento reproduzível.
 - [ ] Nenhuma credencial ou dado pessoal versionado.
 - [ ] PR identifica o que mudou, resultados reais e pendências.
+
+Para proteger relatórios, use somente dados fictícios nos testes. O teste de
+Content-Type em loopback verifica que um cabeçalho malformado não aparece
+no JSON individual; tipos MIME válidos continuam normalizados sem parâmetros.
+O teste Markdown verifica que os dados são representados como texto literal
+(aspas, links, tags HTML, pipes e quebras de linha), não como marcação ativa.
+O pacote extraído repete a verificação individual e a saída Markdown.

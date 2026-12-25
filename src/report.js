@@ -11,7 +11,12 @@ function xmlEscape(value) {
 }
 
 function markdownEscape(value) {
-  return String(value).replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+  // Encode syntax punctuation as text instead of letting free-form labels
+  // create Markdown links, formatting, table delimiters or raw HTML.
+  return String(value)
+    .replace(/[\p{Cc}\u2028\u2029]+/gu, ' ')
+    .replace(/[\x21-\x2F\x3A-\x40\x5B-\x60\x7B-\x7E]/g,
+      char => '&#' + char.charCodeAt(0) + ';');
 }
 
 export function validateRunResult(run) {
@@ -76,8 +81,8 @@ export function toMarkdown(run) {
   ];
   for (const item of run.results) {
     lines.push('| ' + markdownEscape(item.id) + ' | ' + markdownEscape(item.method) +
-      ' | ' + (item.status ?? '—') + ' | ' + (item.passed ? 'PASS' : 'FAIL') +
-      ' | ' + item.attempts.length + ' | ' + item.durationMs + ' |');
+      ' | ' + markdownEscape(item.status ?? '—') + ' | ' + (item.passed ? 'PASS' : 'FAIL') +
+      ' | ' + item.attempts.length + ' | ' + markdownEscape(item.durationMs) + ' |');
   }
   if (run.failed) {
     lines.push('', '## Failures', '');
