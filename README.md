@@ -14,7 +14,7 @@ A [CLI de coleções](src/collection-cli.js) valida a configuração e verifica 
 flowchart TD
   subgraph MAPA["Fluxo do projeto"]
     A("Coleção JSON<br/>examples/collection.json")
-    B("CLI e destino de relatório<br/>src/collection-cli.js")
+    B("CLI, entrada regular e destino de relatório<br/>src/collection-cli.js")
     U("URL e opções<br/>src/cli.js")
     L("Verificação individual<br/>src/test-api.js")
     C("Validação e execução<br/>src/collection.js")
@@ -118,7 +118,7 @@ Informe `--concurrency` em dígitos decimais, de 1 a 8; expoentes, hexadecimal e
 O runner não inicia servidores nem faz chamadas remotas durante os testes automatizados.
 Saída: código 0 para sucesso, 1 para falhas de assertions e 2 para entrada inválida.
 `--output` cria um arquivo novo e nunca substitui arquivos existentes. Se o
-destino já existir (inclusive links para a entrada), a CLI retorna 2 antes de
+destino já existir (inclusive links para a entrada) ou seu diretório pai não existir, a CLI retorna 2 antes de
 fazer requisições. A gravação exclusiva final continua protegendo contra
 concorrência: se outra execução criar o destino durante as consultas, o relatório
 não será sobrescrito, mas essas consultas já poderão ter ocorrido. Use nomes
@@ -175,7 +175,7 @@ continuam úteis para diagnóstico e não são anonimizados.
 - Até 1 MiB de corpo por resposta, interrompendo leitura ao atingir o limite.
 - Arquivo JSON regular em UTF-8 até 128 KiB, com campos desconhecidos e
   chaves repetidas rejeitados antes de executar qualquer requisição. Mensagens
-  de validação não reproduzem chaves desconhecidas ou IDs duplicados. Em Linux, arquivos especiais como FIFOs são recusados sem aguardar um produtor.
+  de validação não reproduzem chaves desconhecidas ou IDs duplicados. Links simbólicos finais e arquivos especiais (como FIFOs) são recusados; o descritor deve corresponder ao arquivo inspecionado. Em POSIX, as flags disponíveis evitam seguir um link final ou bloquear em uma FIFO trocada durante a abertura. Falhas de acesso ou gravação não exibem caminhos privados em nenhum formato; o modo detalhado ainda informa o destino ao concluir. Use diretórios pais confiáveis.
   A leitura é limitada antes de interpretar o JSON, inclusive se o arquivo
   crescer durante a operação. UTF-8 inválido é rejeitado sem substituir caracteres.
 - O runner **não isola destinos de rede**: não execute coleções não confiáveis,

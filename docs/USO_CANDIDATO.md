@@ -19,7 +19,7 @@ node src/collection-cli.js --file /pasta-privada/colecao.json --format counts
 ```
 
 O formato counts retorna apenas total, aprovados, reprovados e sucesso.
-O modo detalhado inclui origem/caminho, nomes de casos, tempos e mensagens.
+O modo detalhado inclui origem/caminho, nomes de casos, tempos e mensagens. A entrada deve ser um arquivo regular, sem link simbólico final. Falhas de acesso ao arquivo ou destino não revelam caminhos privados; o destino precisa estar em diretório existente. Use diretórios pais confiáveis.
 Na verificação individual, somente o tipo MIME válido (sem parâmetros) é
 reportado; um tipo de mídia inválido aparece como null. Markdown exibe os
 campos como texto literal, sem interpretá-los como links ou HTML em GFM, mas

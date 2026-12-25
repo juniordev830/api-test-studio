@@ -1,6 +1,6 @@
 import { constants } from 'node:fs';
-import { lstat, open, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { lstat, stat, open, writeFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { runCollection, validateCollection } from './collection.js';
@@ -86,12 +86,24 @@ function rejectDuplicateKeys(text) {
 
 export async function loadCollection(file) {
   const limit = 128 * 1024;
-  // On POSIX, opening a FIFO for reading may block before stat().
-  const handle = await open(file, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+  // Check the final name first, then verify the descriptor opened the same
+  // file. POSIX flags also reject a swapped final symlink or FIFO.
+  let before, handle;
+  try {
+    before = await lstat(file, { bigint: true });
+    if (!before.isFile()) throw new TypeError('Collection path must be a regular file');
+    handle = await open(file, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) |
+      (constants.O_NOFOLLOW ?? 0));
+  } catch (error) {
+    if (error instanceof TypeError && !error.code) throw error;
+    throw new Error('Cannot open collection regular file');
+  }
   let raw;
   try {
-    const info = await handle.stat();
-    if (!info.isFile()) throw new TypeError('Collection path must be a regular file');
+    const info = await handle.stat({ bigint: true });
+    if (!info.isFile() || info.dev !== before.dev || info.ino !== before.ino) {
+      throw new TypeError('Collection path must be the same regular file');
+    }
     if (info.size > limit) throw new RangeError('Collection file exceeds 128 KiB');
     // Read at most limit + 1 bytes even if the file grows after stat().
     const buffer = Buffer.alloc(limit + 1);
@@ -103,6 +115,9 @@ export async function loadCollection(file) {
     }
     if (length > limit) throw new RangeError('Collection file exceeds 128 KiB');
     raw = buffer.subarray(0, length);
+  } catch (error) {
+    if (error.code) throw new Error('Cannot read collection file');
+    throw error;
   } finally {
     await handle.close();
   }
@@ -137,7 +152,17 @@ export async function runCli(argv, io = {}) {
         await lstat(options.output);
         throw new Error('Output already exists; choose a new report path');
       } catch (error) {
-        if (error.code !== 'ENOENT') throw error;
+        if (error.code !== 'ENOENT') {
+          if (error.code) throw new Error('Cannot inspect report destination');
+          throw error;
+        }
+      }
+      // A missing/non-directory parent is an invalid destination, not a
+      // reason to contact endpoints before discovering the report cannot fit.
+      try {
+        if (!(await stat(dirname(options.output))).isDirectory()) throw new Error();
+      } catch {
+        throw new Error('Report destination requires an existing directory');
       }
     }
     const result = await runCollection(collection, { concurrency: options.concurrency });
@@ -150,7 +175,7 @@ export async function runCli(argv, io = {}) {
         if (error.code === 'EEXIST') {
           throw new Error('Output already exists; choose a new report path');
         }
-        throw error;
+        throw new Error('Cannot write report file');
       }
       stderr.write(counts ? 'Report written.\n' : 'Report written to ' + options.output + '\n');
     } else {
