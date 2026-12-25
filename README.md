@@ -19,10 +19,10 @@ flowchart TD
     L("Verificação individual<br/>src/test-api.js")
     C("Validação e execução<br/>src/collection.js")
     D("Verificações de resposta<br/>src/assertions.js")
-    E("Geração de relatório<br/>src/report.js")
+    E("Relatórios e texto literal<br/>src/report.js")
     F("Terminal ou arquivo solicitado<br/>JSON, Markdown, JUnit ou contagens")
     U -->|"verifica"| L
-    L -->|"JSON e código de saída"| F
+    L -->|"JSON, MIME validado e código de saída"| F
     A -->|"alimenta"| B
     B -->|"valida e executa com"| C
     C -->|"avalia respostas com"| D
@@ -72,7 +72,7 @@ No CLI, o status e os dois limites usam somente dígitos decimais (por exemplo, 
 
 `--timeout` limita quanto tempo a requisição pode levar antes de ser cancelada; `--max-duration` verifica a duração da resposta concluída. É possível usar ambos.
 
-`--content-type MIME` exige o tipo de mídia HTTP informado, por exemplo `application/json`. A comparação ignora letras maiúsculas/minúsculas e parâmetros como `charset=utf-8`; não lê o corpo da resposta. Quando o cabeçalho está ausente ou não corresponde, a saída inclui `contentTypePassed: false` e o CLI termina com código 1. Sem a opção, a saída permanece compatível com a versão anterior.
+`--content-type MIME` exige o tipo de mídia HTTP informado, por exemplo `application/json`. A comparação ignora letras maiúsculas/minúsculas e parâmetros como `charset=utf-8`; não lê o corpo da resposta. Quando o cabeçalho está ausente ou não corresponde, a saída inclui `contentTypePassed: false` e o CLI termina com código 1. `actualContentType` contém apenas um tipo MIME válido de até 128 caracteres, normalizado, sem verificar parâmetros (parte anterior ao primeiro ponto e vírgula); cabeçalhos ausentes ou com tipo de mídia inválido retornam `null` em vez de copiar dados desconhecidos. Sem a opção, a saída permanece compatível com a versão anterior.
 
 ## Testes
 
@@ -157,7 +157,7 @@ argumentos do shell, histórico, rede e logs do servidor continuam fora desse
 controle; contagens pequenas podem revelar informação contextual.
 
 Os relatórios detalhados contêm status, duração, tentativas e falhas, mas não armazenam o
-corpo de resposta ou valores de cabeçalhos potencialmente sensíveis. A URL
+corpo de resposta ou valores brutos de cabeçalhos potencialmente sensíveis. A CLI individual pode mostrar um tipo MIME válido, que não é anonimizado. A URL
 reportada, também na CLI individual, conserva origem e caminho, mas omite
 toda a query string; o pedido HTTP usa a URL original. Assim, relatórios não
 expõem parâmetros de consulta (inclusive nomes e tokens). Não inclua segredos
@@ -183,7 +183,11 @@ continuam úteis para diagnóstico e não são anonimizados.
   intencionalmente para testes locais.
 - Repetições são limitadas, com execução apenas de métodos idempotentes.
 - JUnit escapa XML e remove caracteres proibidos pelo XML 1.0, preservando
-  Unicode válido (incluindo emojis). Markdown escapa caracteres de tabela.
+  Unicode válido (incluindo emojis). Markdown codifica pontuação de campos
+  textuais como entidades literais e normaliza espaços de controle, impedindo
+  que nomes e mensagens sejam interpretados como links, HTML ou colunas extras
+  por renderizadores compatíveis com CommonMark/GFM. O relatório ainda contém
+  o texto original visível; não é anonimização.
 
 ### Organização
 

@@ -17,7 +17,8 @@ SCRIPT = ROOT / 'scripts/package_cli.py'
 class SyntheticHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
-        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Type', 'invalid SYNTHETIC-PRIVATE-DIAGNOSTIC'
+                         if self.path == '/malformed' else 'application/json')
         self.end_headers()
         self.wfile.write(b'{"ok":true}')
 
@@ -78,6 +79,29 @@ class PackageTest(unittest.TestCase):
                     self.assertEqual(json.loads(result.stdout),
                                      {'total': 1, 'passed': 0, 'failed': 1, 'success': False})
                     self.assertNotIn('PRIVATE', result.stdout + result.stderr)
+                    result = subprocess.run(
+                        ['node', 'src/cli.js', f'http://127.0.0.1:{server.server_port}/malformed',
+                         '200', '--content-type', 'application/json'],
+                        cwd=app, capture_output=True, text=True, timeout=30)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIsNone(json.loads(result.stdout)['actualContentType'])
+                    self.assertNotIn('SYNTHETIC-PRIVATE-DIAGNOSTIC',
+                                     (result.stdout + result.stderr).upper())
+
+                    source.write_text(json.dumps({
+                        'name': 'Literal <em>fixture</em>', 'cases': [{
+                            'id': 'label | [text](http://127.0.0.1/demo)',
+                            'url': f'http://127.0.0.1:{server.server_port}/demo',
+                        }],
+                    }))
+                    result = subprocess.run(
+                        ['node', 'src/collection-cli.js', '--file', str(source), '--format', 'markdown'],
+                        cwd=app, capture_output=True, text=True, timeout=30)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn('Literal &#60;em&#62;fixture&#60;&#47;em&#62;', result.stdout)
+                    self.assertIn('label &#124; &#91;text&#93;', result.stdout)
+                    self.assertNotIn('<em>', result.stdout)
+                    self.assertNotIn('[text](', result.stdout)
                 finally:
                     server.shutdown()
                     thread.join(timeout=5)

@@ -2,7 +2,7 @@
 
 ## Objetivo e fluxo
 
-CLI de verificações HTTP e relatórios para endpoints próprios. A CLI carrega a coleção, valida o contrato, executa as verificações autorizadas e serializa o resultado. Leia collection.js, test-api.js, assertions.js e report.js.
+CLI de verificações HTTP e relatórios para endpoints próprios. A CLI carrega a coleção, valida o contrato, executa as verificações autorizadas e serializa o resultado. A verificação individual normaliza apenas tipos MIME válidos, e o Markdown representa campos textuais como texto literal. Leia collection.js, test-api.js, assertions.js e report.js.
 
 **Tecnologias identificadas** · JavaScript, Node.js.
 

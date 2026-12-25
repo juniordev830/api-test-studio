@@ -1,4 +1,18 @@
 import { reportUrl } from './report-url.js';
+
+const isMediaType = value => typeof value === 'string' && value.length <= 128 &&
+  value.trim() === value &&
+  /^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/i.test(value);
+
+function observedMediaType(response) {
+  const header = response.headers?.get?.('content-type');
+  if (typeof header !== 'string') return null;
+  const type = header.split(';', 1)[0].trim().toLowerCase();
+  // A malformed server header is untrusted diagnostic data, not a MIME type.
+  // Do not preserve it in the report (nor expose response parameters).
+  return isMediaType(type) ? type : null;
+}
+
 /** Bounded API status checker. A developer explicitly chooses the endpoint. */
 export async function checkEndpoint(input, expectedStatus = 200, request = fetch, options = {}) {
   const url = new URL(input);
@@ -20,8 +34,7 @@ export async function checkEndpoint(input, expectedStatus = 200, request = fetch
   // Match the MIME media type, ignoring optional response parameters such as charset.
   // Validate first: malformed assertions must never trigger an HTTP request.
   if (expectedContentType !== undefined &&
-      (typeof expectedContentType !== 'string' || expectedContentType.length > 128 ||
-       !/^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/i.test(expectedContentType))) {
+      !isMediaType(expectedContentType)) {
     throw new RangeError('Expected Content-Type must be a MIME media type (e.g. application/json)');
   }
   const startedAt = performance.now();
@@ -31,7 +44,7 @@ export async function checkEndpoint(input, expectedStatus = 200, request = fetch
   const durationPassed = maxDurationMs === undefined || durationMs <= maxDurationMs;
   const actualContentType = expectedContentType === undefined
     ? null
-    : response.headers?.get?.('content-type')?.split(';', 1)[0].trim().toLowerCase() ?? null;
+    : observedMediaType(response);
   const contentTypePassed = expectedContentType === undefined ||
     actualContentType === expectedContentType.toLowerCase();
   // Assertions use only response headers. Release streams that would otherwise stay unread.
