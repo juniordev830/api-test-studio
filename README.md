@@ -219,8 +219,10 @@ A receita inclui somente módulos CLI, manifesto, exemplo sintético conferido p
 [guia de instalação/uso/reversão](docs/USO_CANDIDATO.md).
 O empacotador exige fontes regulares sem aliases, limita cada leitura a
 2 MiB e cria o arquivo exclusivamente com modo de no máximo 0600 em POSIX.
-Use uma árvore estável em diretórios confiáveis; a validação não é um
-snapshot atômico.
+Em falha de geração ou flush, tenta remover apenas o arquivo parcial ainda
+identificado como o que criou, preservando substituições detectáveis e o erro
+da gravação. A checagem e remoção não são atômicas; use uma árvore estável em
+diretórios confiáveis. A validação também não é um snapshot atômico.
 O teste extrai em pasta nova, verifica todos os hashes e executa o demo
 HTTP real de loopback. Não inclui dados do operador, runtime Node.js nem
 relatórios. O repositório não declara licença autoral; direitos de

@@ -8,7 +8,10 @@ Na geração local, o empacotador lê apenas fontes regulares da lista aprovada,
 sem links simbólicos ou hard links, com limite de 2 MiB por fonte. A leitura
 confere o descritor e respeita o limite mesmo se o arquivo crescer.
 O destino é exclusivo e criado com modo de no máximo 0600 em POSIX.
-Em outros sistemas, controle o acesso pela pasta. Use uma árvore estável
+Em caso de falha de escrita ou flush, a limpeza é feita por melhor esforço: só
+remove um destino parcial cuja identidade ainda corresponda à criação. A
+checagem e a remoção não são atômicas. Em outros sistemas, controle o acesso
+pela pasta. Use uma árvore estável
 e diretórios confiáveis: não há snapshot atômico nem garantia contra alterações
 concorrentes de conteúdo ou componentes ancestrais.
 

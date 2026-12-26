@@ -91,6 +91,30 @@ class PackageTest(unittest.TestCase):
                 os.umask(old)
             self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o600)
 
+    def test_failed_archive_write_removes_partial_destination(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / 'candidate.zip'
+            with patch.object(zipfile.ZipFile, 'writestr', side_effect=OSError('fixture write failure')):
+                with self.assertRaisesRegex(OSError, 'fixture write failure'):
+                    PACKAGE.build(target)
+            self.assertFalse(target.exists())
+
+    @unittest.skipUnless(os.name == 'posix', 'open file replacement on POSIX')
+    def test_failed_archive_write_preserves_replacement_destination(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / 'candidate.zip'
+            displaced = Path(tmp) / 'displaced.zip'
+
+            def fail_after_replacement(*_args):
+                target.rename(displaced)
+                target.write_bytes(b'other writer synthetic package')
+                raise OSError('fixture write failure')
+
+            with patch.object(zipfile.ZipFile, 'writestr', side_effect=fail_after_replacement):
+                with self.assertRaisesRegex(OSError, 'fixture write failure'):
+                    PACKAGE.build(target)
+            self.assertEqual(target.read_bytes(), b'other writer synthetic package')
+
     def test_reproducible_package_and_demo(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
