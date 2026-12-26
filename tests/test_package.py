@@ -1,6 +1,10 @@
 """Exercise clean extracted package with the disposable loopback demo."""
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import threading
+import importlib.util
+import os
+import stat
+from unittest.mock import patch
 import hashlib
 import json
 from pathlib import Path
@@ -12,6 +16,9 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / 'scripts/package_cli.py'
+SPEC = importlib.util.spec_from_file_location('package_cli', SCRIPT)
+PACKAGE = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(PACKAGE)
 
 
 class SyntheticHandler(BaseHTTPRequestHandler):
@@ -27,6 +34,63 @@ class SyntheticHandler(BaseHTTPRequestHandler):
 
 
 class PackageTest(unittest.TestCase):
+    def test_rejects_aliased_source_before_creating_archive(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            original = root / 'original.txt'
+            original.write_bytes(b'synthetic fixture')
+            alias = root / 'fixture.txt'
+            try:
+                os.link(original, alias)
+            except OSError:
+                self.skipTest('hard links unavailable')
+            target = root / 'candidate.zip'
+            with patch.object(PACKAGE, 'ROOT', root), patch.object(PACKAGE, 'FILES', ('fixture.txt',)):
+                with self.assertRaises(ValueError):
+                    PACKAGE.build(target)
+            self.assertFalse(target.exists())
+            self.assertEqual(original.read_bytes(), b'synthetic fixture')
+
+    def test_source_limit_and_exact_boundary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fixture = root / 'fixture.txt'
+            fixture.write_bytes(b'a' * (2 * 1024 * 1024 + 1))
+            target = root / 'candidate.zip'
+            with patch.object(PACKAGE, 'ROOT', root), patch.object(PACKAGE, 'FILES', ('fixture.txt',)):
+                with self.assertRaises(ValueError):
+                    PACKAGE.build(target)
+                self.assertFalse(target.exists())
+                fixture.write_bytes(b'a' * (2 * 1024 * 1024))
+                PACKAGE.build(target)
+            with zipfile.ZipFile(target) as archive:
+                self.assertEqual(len(archive.read(PACKAGE.PREFIX + 'fixture.txt')), 2 * 1024 * 1024)
+
+    def test_actual_bytes_enforce_limit_despite_stale_metadata(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fixture = root / 'fixture.txt'
+            fixture.write_bytes(b'a' * (2 * 1024 * 1024 + 1))
+            target = root / 'candidate.zip'
+            stale = list(fixture.stat())
+            stale[6] = 1  # st_size
+            with patch.object(PACKAGE, 'ROOT', root), patch.object(PACKAGE, 'FILES', ('fixture.txt',)):
+                with patch.object(os, 'fstat', return_value=os.stat_result(stale)):
+                    with self.assertRaises(ValueError):
+                        PACKAGE.build(target)
+            self.assertFalse(target.exists())
+
+    @unittest.skipUnless(os.name == 'posix', 'POSIX file modes')
+    def test_candidate_is_created_with_restricted_permissions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / 'candidate.zip'
+            old = os.umask(0)
+            try:
+                PACKAGE.build(target)
+            finally:
+                os.umask(old)
+            self.assertEqual(stat.S_IMODE(target.stat().st_mode), 0o600)
+
     def test_reproducible_package_and_demo(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
