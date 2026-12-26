@@ -50,6 +50,7 @@ def build(destination):
         for name, content in sorted(entries.items())).encode()
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_BINARY', 0)
     with os.fdopen(os.open(destination, flags, 0o600), 'wb') as out:
+        created = os.fstat(out.fileno())
         try:
             with zipfile.ZipFile(out, 'w', compression=zipfile.ZIP_STORED) as archive:
                 for name, content in sorted(entries.items()):
@@ -57,8 +58,16 @@ def build(destination):
                     info.create_system = 3
                     info.external_attr = 0o100644 << 16
                     archive.writestr(info, content)
+            out.flush()
         except BaseException:
-            destination.unlink()
+            # Only remove our own partial file, not a replacement from another
+            # writer. This check is best effort, not an atomic compare/unlink.
+            try:
+                current = destination.lstat()
+                if stat.S_ISREG(current.st_mode) and os.path.samestat(created, current):
+                    destination.unlink()
+            except OSError:
+                pass  # Preserve the original write error.
             raise
 
 
