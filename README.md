@@ -217,6 +217,10 @@ python3 tests/test_package.py -v
 
 A receita inclui somente módulos CLI, manifesto, exemplo sintético conferido por hash e
 [guia de instalação/uso/reversão](docs/USO_CANDIDATO.md).
+O empacotador exige fontes regulares sem aliases, limita cada leitura a
+2 MiB e cria o arquivo exclusivamente com modo de no máximo 0600 em POSIX.
+Use uma árvore estável em diretórios confiáveis; a validação não é um
+snapshot atômico.
 O teste extrai em pasta nova, verifica todos os hashes e executa o demo
 HTTP real de loopback. Não inclui dados do operador, runtime Node.js nem
 relatórios. O repositório não declara licença autoral; direitos de

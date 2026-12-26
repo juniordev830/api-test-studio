@@ -60,3 +60,5 @@ no JSON individual; tipos MIME válidos continuam normalizados sem parâmetros.
 O teste Markdown verifica que os dados são representados como texto literal
 (aspas, links, tags HTML, pipes e quebras de linha), não como marcação ativa.
 O pacote extraído repete a verificação individual e a saída Markdown.
+Os testes de geração conferem aliases, 2 MiB exatos e +1 byte, limite
+efetivo mesmo com tamanho desatualizado e modo restrito do ZIP em POSIX.
