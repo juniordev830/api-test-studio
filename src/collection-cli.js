@@ -97,6 +97,14 @@ function rejectDuplicateKeys(text) {
   }
 }
 
+// Compare metadata on the same open descriptor. A concurrent in-place edit
+// or replacement can invalidate even syntactically valid bytes; refusing it
+// prevents execution of a potentially mixed collection.
+function unchangedDuringRead(before, after) {
+  return ['dev', 'ino', 'mode', 'nlink', 'size', 'mtimeNs', 'ctimeNs']
+    .every(field => before[field] === after[field]);
+}
+
 export async function loadCollection(file) {
   const limit = 128 * 1024;
   // Check the final name first, then verify the descriptor opened the same
@@ -127,6 +135,12 @@ export async function loadCollection(file) {
       length += bytesRead;
     }
     if (length > limit) throw new RangeError('Collection file exceeds 128 KiB');
+    const after = await handle.stat({ bigint: true });
+    const current = await lstat(file, { bigint: true });
+    if (!unchangedDuringRead(info, after) || BigInt(length) !== info.size ||
+        !current.isFile() || current.dev !== after.dev || current.ino !== after.ino) {
+      throw new Error('Collection changed during reading; retry with a stable file');
+    }
     raw = buffer.subarray(0, length);
   } catch (error) {
     if (error.code) throw new Error('Cannot read collection file');

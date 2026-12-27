@@ -457,3 +457,86 @@ test('rejects unrepresentable or forbidden request header values before any HTTP
     }
   });
 });
+
+test('refuses collection changed during reading before requests or report creation', async () => {
+  await withFixture(async ({ dir, file, requestCount }) => {
+    const { open, utimes } = await import('node:fs/promises');
+    const original = await readFile(file);
+    const edited = Buffer.from(original.toString('utf8').replace('CLI integration', 'NEW integration'));
+    assert.equal(edited.length, original.length);
+    const target = join(dir, 'report.json');
+    const probe = await open(file, 'r');
+    const prototype = Object.getPrototypeOf(probe);
+    const read = prototype.read;
+    await probe.close();
+    for (const args of [
+      ['--validate-only'],
+      ['--output', target],
+    ]) {
+      await writeFile(file, original);
+      let changed = false;
+      prototype.read = async function (...params) {
+        const result = await read.apply(this, params);
+        if (!changed && result.bytesRead > 0) {
+          changed = true;
+          await writeFile(file, edited);
+          // Make the mutation detectable even on coarse timestamp filesystems.
+          await utimes(file, new Date('2000-01-01Z'), new Date('2000-01-01Z'));
+        }
+        return result;
+      };
+      try {
+        const stdout = output(), stderr = output();
+        const code = await runCli(['--file', file, ...args], { stdout, stderr });
+        assert.equal(code, 2);
+        assert.equal(changed, true);
+        assert.equal(requestCount(), 0);
+        assert.equal(stdout.text, '');
+        assert.match(stderr.text, /validation refused|changed during reading/);
+        assert.ok(!stderr.text.includes(dir) && !stderr.text.includes('NEW integration'));
+        assert.deepEqual(await readFile(file), edited);
+        await assert.rejects(readFile(target), { code: 'ENOENT' });
+      } finally {
+        prototype.read = read;
+      }
+    }
+  });
+});
+
+test('refuses replacement of collection path during descriptor read', {
+  skip: process.platform === 'win32' ? 'POSIX open-file replacement' : false,
+}, async () => {
+  await withFixture(async ({ dir, file, requestCount }) => {
+    const { open, rename } = await import('node:fs/promises');
+    const original = await readFile(file);
+    const replacement = join(dir, 'replacement.json');
+    const edited = Buffer.from(original.toString('utf8').replace('CLI integration', 'NEW integration'));
+    await writeFile(replacement, edited);
+    const probe = await open(file, 'r');
+    const prototype = Object.getPrototypeOf(probe);
+    const read = prototype.read;
+    await probe.close();
+    let changed = false;
+    prototype.read = async function (...params) {
+      const result = await read.apply(this, params);
+      if (!changed && result.bytesRead > 0) {
+        changed = true;
+        await rename(replacement, file);
+      }
+      return result;
+    };
+    try {
+      const stdout = output(), stderr = output();
+      const code = await runCli(['--file', file], { stdout, stderr });
+      assert.equal(code, 2);
+      assert.equal(changed, true);
+      assert.equal(requestCount(), 0);
+      assert.equal(stdout.text, '');
+      assert.match(stderr.text, /changed during reading/);
+      assert.ok(!stderr.text.includes(dir));
+      assert.deepEqual(await readFile(file), edited);
+    } finally {
+      prototype.read = read;
+    }
+  });
+});

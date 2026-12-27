@@ -36,7 +36,7 @@ combine essa opção com `--format`, `--output` ou `--concurrency`.
 A validação não garante disponibilidade ou sucesso das asserções.
 
 O formato counts retorna apenas total, aprovados, reprovados e sucesso.
-O modo detalhado inclui origem/caminho, nomes de casos, tempos e mensagens. A entrada deve ser um arquivo regular, sem link simbólico final. Falhas de acesso ao arquivo ou destino não revelam caminhos privados; o destino precisa estar em diretório existente. Use diretórios pais confiáveis.
+O modo detalhado inclui origem/caminho, nomes de casos, tempos e mensagens. A entrada deve ser um arquivo regular, sem link simbólico final. Falhas de acesso ao arquivo ou destino não revelam caminhos privados; o destino precisa estar em diretório existente. Use diretórios pais confiáveis. A CLI confere os metadados do descritor durante a leitura e revalida a identidade do caminho antes de interpretar JSON; se detectar alteração, recusa a validação ou execução sem HTTP nem relatório. Isso não garante snapshot atômico: finalize as edições antes de executar.
 Na verificação individual, somente o tipo MIME válido (sem parâmetros) é
 reportado; um tipo de mídia inválido aparece como null. Markdown exibe os
 campos como texto literal, sem interpretá-los como links ou HTML em GFM, mas
