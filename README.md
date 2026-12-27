@@ -14,7 +14,7 @@ A [CLI de coleções](src/collection-cli.js) valida a configuração e verifica 
 flowchart TD
   subgraph MAPA["Fluxo do projeto"]
     A("Coleção JSON<br/>examples/collection.json")
-    B("CLI, entrada regular e destino de relatório<br/>src/collection-cli.js")
+    B("CLI, opções únicas, entrada regular e destino<br/>src/collection-cli.js")
     U("URL e opções<br/>src/cli.js")
     L("Verificação individual<br/>src/test-api.js")
     C("Validação e execução<br/>src/collection.js")
@@ -248,3 +248,5 @@ por tamanho, incluindo consultas, asserções e geração de contagens.
 
 Execute `node scripts/benchmark-local.mjs`. Não mede serviços remotos,
 carga concorrente de múltiplos operadores nem garante SLA.
+
+As duas CLIs recusam opções repetidas (inclusive misturando `--opcao valor` e `--opcao=valor`) antes de consultar arquivos ou endpoints. O código 2 sinaliza a entrada ambígua sem expor nomes ou valores de argumentos.

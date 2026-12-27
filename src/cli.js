@@ -13,11 +13,16 @@ try {
   try {
     parsed = parseArgs({
       allowPositionals: true,
+      tokens: true,
       options: { method: { type: 'string' }, timeout: { type: 'string' }, 'max-duration': { type: 'string' }, 'content-type': { type: 'string' } },
     });
   } catch {
     throw new TypeError('Invalid CLI option or missing value; see usage in README');
   }
+  // Every option is scalar. Reject duplicate names before accessing any input
+  // or starting a request; parseArgs otherwise silently keeps the last value.
+  const names = parsed.tokens.filter(token => token.kind === 'option').map(token => token.name);
+  if (new Set(names).size !== names.length) throw new TypeError('Duplicate CLI option; specify each option once');
   const { values, positionals } = parsed;
   if (positionals.length < 1 || positionals.length > 2) {
     throw new Error('Usage: node src/cli.js URL [status] [--method GET|HEAD] [--timeout ms] [--max-duration ms] [--content-type MIME]');

@@ -28,6 +28,7 @@ export function parseOptions(argv) {
       args: argv,
       strict: true,
       allowPositionals: true,
+      tokens: true,
       options: {
         file: { type: 'string' },
         format: { type: 'string' },
@@ -41,6 +42,10 @@ export function parseOptions(argv) {
     // Node's parser errors can contain untrusted option names or values.
     throw new TypeError('Invalid CLI option or missing value; use --help');
   }
+  // Every option is scalar. Reject duplicate names before accessing any input
+  // or starting a request; parseArgs otherwise silently keeps the last value.
+  const names = parsed.tokens.filter(token => token.kind === 'option').map(token => token.name);
+  if (new Set(names).size !== names.length) throw new TypeError('Duplicate CLI option; specify each option once');
   const { values, positionals } = parsed;
   if (positionals.length) throw new TypeError('Unexpected positional arguments');
   if (values.help) return { help: true };

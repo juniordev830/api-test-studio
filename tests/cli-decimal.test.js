@@ -56,3 +56,22 @@ test('single-endpoint parser does not reflect unknown option names or values', (
   assert.match(result.stderr, /Invalid CLI option or missing value/);
   assert.doesNotMatch(result.stderr, /PRIVATE/);
 });
+
+test('single-target CLI rejects repeated scalar flags before invoking fetch', () => {
+  const noFetch = 'data:text/javascript,' + encodeURIComponent(
+    'globalThis.fetch = () => { process.exit(99); };'
+  );
+  for (const args of [
+    ['--method', 'HEAD', '--method=GET'],
+    ['--timeout', '1', '--timeout=5000'],
+    ['--max-duration', '1', '--max-duration=5000'],
+    ['--content-type', 'text/plain', '--content-type=application/json'],
+  ]) {
+    const result = spawnSync(process.execPath,
+      ['--import', noFetch, cli, 'http://127.0.0.1:1/', '200', ...args],
+      { encoding: 'utf8', timeout: 5000 });
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /Duplicate CLI option/);
+  }
+});
