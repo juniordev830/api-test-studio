@@ -14,7 +14,7 @@ A [CLI de coleções](src/collection-cli.js) valida a configuração e verifica 
 flowchart TD
   subgraph MAPA["Fluxo do projeto"]
     A("Coleção JSON<br/>examples/collection.json")
-    B("CLI, opções únicas, entrada regular e destino<br/>src/collection-cli.js")
+    B("CLI, opções únicas, leitura verificada e destino<br/>src/collection-cli.js")
     U("URL e opções<br/>src/cli.js")
     L("Verificação individual<br/>src/test-api.js")
     C("Validação e execução<br/>src/collection.js")
@@ -188,7 +188,12 @@ continuam úteis para diagnóstico e não são anonimizados.
   chaves repetidas rejeitados antes de executar qualquer requisição. Mensagens
   de validação não reproduzem chaves desconhecidas ou IDs duplicados. Links simbólicos finais e arquivos especiais (como FIFOs) são recusados; o descritor deve corresponder ao arquivo inspecionado. Em POSIX, as flags disponíveis evitam seguir um link final ou bloquear em uma FIFO trocada durante a abertura. Falhas de acesso ou gravação não exibem caminhos privados em nenhum formato; o modo detalhado ainda informa o destino ao concluir. Use diretórios pais confiáveis.
   A leitura é limitada antes de interpretar o JSON, inclusive se o arquivo
-  crescer durante a operação. UTF-8 inválido é rejeitado sem substituir caracteres.
+  crescer durante a operação. Antes de interpretar os bytes, a CLI compara os
+  metadados do descritor antes/depois da leitura, verifica seu tamanho e
+  confirma que o caminho ainda identifica o mesmo arquivo regular. Alterações
+  detectadas são recusadas sem iniciar requisições ou criar relatório, inclusive
+  no modo offline. Não é um snapshot atômico: mantenha o arquivo estável e use
+  diretórios confiáveis. UTF-8 inválido é rejeitado sem substituir caracteres.
 - O runner **não isola destinos de rede**: não execute coleções não confiáveis,
   nem aponte para serviços sem autorização; URLs de rede interna são permitidas
   intencionalmente para testes locais.

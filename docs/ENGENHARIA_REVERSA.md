@@ -2,7 +2,7 @@
 
 ## Objetivo e fluxo
 
-CLI de verificações HTTP e relatórios para endpoints próprios. A CLI carrega a coleção, valida o contrato, executa as verificações autorizadas e serializa o resultado. A verificação individual normaliza apenas tipos MIME válidos, e o Markdown representa campos textuais como texto literal. Leia collection.js, test-api.js, assertions.js e report.js.
+CLI de verificações HTTP e relatórios para endpoints próprios. A CLI lê a coleção com limite de bytes, confere metadados do descritor e identidade do caminho, valida o contrato, executa as verificações autorizadas e serializa o resultado. A verificação individual normaliza apenas tipos MIME válidos, e o Markdown representa campos textuais como texto literal. Leia collection.js, test-api.js, assertions.js e report.js.
 
 **Tecnologias identificadas** · JavaScript, Node.js.
 
@@ -14,7 +14,7 @@ CLI de verificações HTTP e relatórios para endpoints próprios. A CLI carrega
 | --- | --- | --- |
 | [src/assertions.js](../src/assertions.js) | Implementação | `isRecord`, `jsonType`, `parsePointer`, `lookupPointer`, `requireNumber`, `requireText`, `requireAllowedKeys`, `validateAssertion`, `validateAssertions` |
 | [src/cli.js](../src/cli.js) | Ponto de leitura para entrada ou composição | — |
-| [src/collection-cli.js](../src/collection-cli.js) | Implementação | `parseOptions`, `loadCollection`, `runCli` |
+| [src/collection-cli.js](../src/collection-cli.js) | Implementação | `parseOptions`, `loadCollection`, `unchangedDuringRead`, `runCli` |
 | [src/collection.js](../src/collection.js) | Implementação | `objectKeys`, `integer`, `label`, `validateTarget`, `validateHeaders`, `validateSettings`, `validateCollection`, `readBody`, `errorDescription` |
 | [src/report.js](../src/report.js) | Implementação | `xmlEscape`, `markdownEscape`, `validateRunResult`, `summary`, `toJson`, `toMarkdown`, `toJUnit`, `formatReport` |
 | [src/test-api.js](../src/test-api.js) | Implementação | `checkEndpoint`, `response.body` |

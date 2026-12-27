@@ -11,7 +11,7 @@ serviço hospedado.
 ## Fontes para revisão
 
 - [src/cli.js](../src/cli.js) e [src/test-api.js](../src/test-api.js): comando original.
-- [src/collection-cli.js](../src/collection-cli.js): argumentos, leitura limitada e saída exclusiva.
+- [src/collection-cli.js](../src/collection-cli.js): argumentos, leitura limitada com conferência de alterações e saída exclusiva.
 - [src/collection.js](../src/collection.js) e [src/assertions.js](../src/assertions.js): execução e contrato.
 - [src/report.js](../src/report.js): formatos e validação das contagens.
 - [examples/demo.mjs](../examples/demo.mjs): demonstração descartável em loopback.
@@ -34,7 +34,7 @@ Para testar outro endpoint, use apenas um serviço próprio e autorizado:
 
 | Área | O que verificar |
 | --- | --- |
-| Entrada | URL inválida, opções decimais, UTF-8, 128 KiB e arquivos regulares |
+| Entrada | URL inválida, opções decimais, UTF-8, 128 KiB, arquivos regulares e detecção de alteração durante a leitura |
 | Transporte | GET/HEAD, timeout, redirecionamento desativado, conexão recusada |
 | Coleção | Limites de concorrência, tentativas, corpo de resposta e assertions |
 | Relatórios | JSON, Markdown (campos de texto literal), JUnit, registros de falhas e saída sem sobrescrita |
@@ -62,3 +62,9 @@ O teste Markdown verifica que os dados são representados como texto literal
 O pacote extraído repete a verificação individual e a saída Markdown.
 Os testes de geração conferem aliases, 2 MiB exatos e +1 byte, limite
 efetivo mesmo com tamanho desatualizado e modo restrito do ZIP em POSIX.
+
+As regressões de coleção simulam alteração externa de mesmo tamanho após a
+leitura do descritor e, em POSIX, substituição do arquivo aberto. A CLI deve
+recusar antes de fazer HTTP ou gravar relatório, preservar a versão externa e
+não reproduzir o caminho privado. A validação offline também deve recusar.
+Não se afirma detecção de toda corrida possível; use fontes e diretórios estáveis.
