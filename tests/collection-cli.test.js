@@ -415,3 +415,26 @@ test('offline validation rejects options that imply execution or report publicat
     assert.match(stderr.text, /--validate-only cannot be combined/);
   }
 });
+
+test('duplicate flags are rejected before loading or running a collection', async () => {
+  await withFixture(async ({ file, dir, requestCount }) => {
+    const destination = join(dir, 'report.json');
+    const invalid = [
+      ['--file', file, '--file=' + file],
+      ['--file', file, '--format', 'counts', '--format=json'],
+      ['--file', file, '--output', destination, '--output=' + destination],
+      ['--file', file, '--concurrency', '1', '--concurrency=2'],
+      ['--file', file, '--validate-only', '--validate-only'],
+      ['--help', '--help'],
+    ];
+    for (const args of invalid) {
+      const stdout = output(), stderr = output();
+      assert.equal(await runCli(args, { stdout, stderr }), 2);
+      assert.equal(stdout.text, '');
+      assert.match(stderr.text, /Duplicate CLI option/);
+      assert.ok(!stderr.text.includes(file));
+      assert.equal(requestCount(), 0);
+    }
+    await assert.rejects(readFile(destination), { code: 'ENOENT' });
+  });
+});
