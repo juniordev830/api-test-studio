@@ -25,6 +25,7 @@ flowchart TD
     L -->|"JSON, MIME validado e código de saída"| F
     A -->|"alimenta"| B
     B -->|"valida e executa com"| C
+    B -->|"validação offline: total de casos"| F
     C -->|"avalia respostas com"| D
     B -->|"envia resultados para"| E
     E -->|"formata"| F
@@ -106,12 +107,19 @@ limitadas (0–3 retries) e relatórios JSON, Markdown, JUnit ou contagens XML.
 Execute sua API local e depois:
 
 ```bash
+node src/collection-cli.js --file examples/collection.json --validate-only
 node src/collection-cli.js --file examples/collection.json
 node src/collection-cli.js --file examples/collection.json --concurrency 4 --format markdown
 node src/collection-cli.js --file examples/collection.json --format junit --output junit.xml
 node src/collection-cli.js --file examples/collection.json --format counts
 npm test
 ```
+
+A opção `--validate-only` valida o arquivo e a configuração completa sem emitir
+requisições HTTP, gerar arquivos ou expor nomes e URLs. Retorna JSON com
+`valid: true` e `total` (código 0), ou erro genérico com código 2; não aceita
+`--format`, `--output` ou `--concurrency`. Não verifica disponibilidade dos
+endpoints nem comprova que as asserções passarão durante a execução.
 
 O exemplo assume endpoints locais em 127.0.0.1:3000; ajuste para sua aplicação.
 Informe `--concurrency` em dígitos decimais, de 1 a 8; expoentes, hexadecimal e espaços são rejeitados. Um `--output` explicitamente vazio também é erro, em vez de redirecionar o relatório ao terminal.

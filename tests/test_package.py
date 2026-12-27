@@ -22,7 +22,10 @@ SPEC.loader.exec_module(PACKAGE)
 
 
 class SyntheticHandler(BaseHTTPRequestHandler):
+    requests = 0
+
     def do_GET(self):
+        type(self).requests += 1
         self.send_response(200)
         self.send_header('Content-Type', 'invalid SYNTHETIC-PRIVATE-DIAGNOSTIC'
                          if self.path == '/malformed' else 'application/json')
@@ -160,6 +163,16 @@ class PackageTest(unittest.TestCase):
                             'expectedStatus': 503,
                         }],
                     }))
+                    original = source.read_bytes()
+                    before_requests = SyntheticHandler.requests
+                    result = subprocess.run(
+                        ['node', 'src/collection-cli.js', '--file', str(source), '--validate-only'],
+                        cwd=app, capture_output=True, text=True, timeout=30)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(json.loads(result.stdout), {'valid': True, 'total': 1})
+                    self.assertNotIn('PRIVATE', result.stdout + result.stderr)
+                    self.assertEqual(source.read_bytes(), original)
+                    self.assertEqual(SyntheticHandler.requests, before_requests)
                     result = subprocess.run(
                         ['node', 'src/collection-cli.js', '--file', str(source), '--format', 'counts'],
                         cwd=app, capture_output=True, text=True, timeout=30)

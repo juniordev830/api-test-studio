@@ -379,3 +379,39 @@ test('file failures never include private paths in detailed formats', async () =
     assert.deepEqual(await readFile(file), original);
   });
 });
+
+test('validates a collection offline without disclosing labels or running requests', async () => {
+  await withFixture(async ({ file, base, requestCount }) => {
+    const original = JSON.stringify({
+      name: 'PRIVATE-NAME',
+      cases: [{ id: 'PRIVATE-ID', url: base + '/PRIVATE-PATH' }],
+    });
+    await writeFile(file, original);
+    const stdout = output(), stderr = output();
+    assert.equal(await runCli(['--file', file, '--validate-only'], { stdout, stderr }), 0);
+    assert.deepEqual(JSON.parse(stdout.text), { valid: true, total: 1 });
+    assert.equal(stderr.text, '');
+    assert.doesNotMatch(stdout.text, /PRIVATE/);
+    assert.equal(requestCount(), 0);
+    assert.equal(await readFile(file, 'utf8'), original);
+
+    await writeFile(file, '{"name":"PRIVATE-NAME","cases":[]}');
+    const invalid = output(), diagnostics = output();
+    assert.equal(await runCli(['--file', file, '--validate-only'], {
+      stdout: invalid, stderr: diagnostics,
+    }), 2);
+    assert.equal(invalid.text, '');
+    assert.doesNotMatch(diagnostics.text, /PRIVATE/);
+    assert.equal(requestCount(), 0);
+  });
+});
+
+test('offline validation rejects options that imply execution or report publication', async () => {
+  for (const extra of [['--output', 'report.json'], ['--format', 'counts'], ['--concurrency', '2']]) {
+    const stdout = output(), stderr = output();
+    assert.equal(await runCli(['--file', 'absent.json', '--validate-only', ...extra],
+      { stdout, stderr }), 2);
+    assert.equal(stdout.text, '');
+    assert.match(stderr.text, /--validate-only cannot be combined/);
+  }
+});
