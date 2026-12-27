@@ -179,7 +179,10 @@ continuam úteis para diagnóstico e não são anonimizados.
 - Nomes de cabeçalhos são normalizados para minúsculas: o valor do cenário
   substitui o padrão mesmo com capitalização diferente (`Accept`/`accept`).
   Duplicatas no mesmo objeto são rejeitadas; o limite de 20 cabeçalhos vale
-  também após combinar os padrões e o cenário.
+  também após combinar os padrões e o cenário. Valores de cabeçalhos aceitam
+  HTAB, espaço, ASCII visível e bytes 0x80–0xFF; controles proibidos e
+  caracteres fora desse intervalo (como emojis) são rejeitados em toda a
+  coleção, inclusive no modo offline, antes de iniciar qualquer requisição.
 - Até 1 MiB de corpo por resposta, interrompendo leitura ao atingir o limite.
 - Arquivo JSON regular em UTF-8 até 128 KiB, com campos desconhecidos e
   chaves repetidas rejeitados antes de executar qualquer requisição. Mensagens

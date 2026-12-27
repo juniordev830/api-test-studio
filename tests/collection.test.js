@@ -340,3 +340,12 @@ test('sends full query on wire but removes query from collection result', async 
   assert.equal(result.results[0].url, 'http://127.0.0.1:1234/health');
   assert.doesNotMatch(JSON.stringify(result), /secret-test-value|scope=private/);
 });
+
+test('request header values accept HTTP field characters, not arbitrary Unicode or controls', () => {
+  for (const value of ['🙂', '\u0100', '\u0001', '\u000b', '\u007f', '\ud800']) {
+    assert.throws(() => validateHeaders({ 'X-Test': value }), /Invalid request header value/);
+  }
+  for (const value of ['', 'a\tb', 'caf\u00e9', '\u00ff']) {
+    assert.deepEqual(validateHeaders({ 'X-Test': value }), { 'x-test': value });
+  }
+});

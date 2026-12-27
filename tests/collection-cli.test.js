@@ -438,3 +438,22 @@ test('duplicate flags are rejected before loading or running a collection', asyn
     await assert.rejects(readFile(destination), { code: 'ENOENT' });
   });
 });
+
+test('rejects unrepresentable or forbidden request header values before any HTTP', async () => {
+  await withFixture(async ({ file, requestCount }) => {
+    const fixture = JSON.parse(await readFile(file, 'utf8'));
+    for (const value of ['synthetic-😀', 'synthetic-\u000b', 'synthetic-\u007f', 'synthetic-\ud800']) {
+      // The invalid second case must not allow even the valid first request.
+      fixture.cases[1].headers = { 'X-Test': value };
+      await writeFile(file, JSON.stringify(fixture));
+      for (const flags of [['--validate-only'], []]) {
+        const stdout = output();
+        const stderr = output();
+        assert.equal(await runCli(['--file', file, ...flags], { stdout, stderr }), 2);
+        assert.equal(stdout.text, '');
+        assert.doesNotMatch(stderr.text, /synthetic-/);
+        assert.equal(requestCount(), 0);
+      }
+    }
+  });
+});

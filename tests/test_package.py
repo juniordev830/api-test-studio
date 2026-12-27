@@ -189,6 +189,26 @@ class PackageTest(unittest.TestCase):
                     self.assertNotIn('SYNTHETIC-PRIVATE-DIAGNOSTIC',
                                      (result.stdout + result.stderr).upper())
 
+                    # An invalid second case must not trigger any requests,
+                    # including a valid first case. Exercise the extracted CLI.
+                    malformed = json.loads(original)
+                    malformed['cases'].append({
+                        'id': 'bad-header',
+                        'url': f'http://127.0.0.1:{server.server_port}/demo',
+                        'headers': {'X-Test': 'PRIVATE-\U0001f642'},
+                    })
+                    source.write_text(json.dumps(malformed))
+                    before_requests = SyntheticHandler.requests
+                    for flags in (['--validate-only'], []):
+                        result = subprocess.run(
+                            ['node', 'src/collection-cli.js', '--file', str(source), *flags],
+                            cwd=app, capture_output=True, text=True, timeout=30)
+                        self.assertEqual(result.returncode, 2, result.stderr)
+                        self.assertEqual(result.stdout, '')
+                        self.assertNotIn('PRIVATE', result.stderr)
+                        self.assertEqual(SyntheticHandler.requests, before_requests)
+                    source.write_bytes(original)
+
                     alias = root / 'PRIVATE-ALIAS.json'
                     alias.symlink_to(source)
                     for args in (['--file', str(alias)],
