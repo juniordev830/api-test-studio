@@ -25,8 +25,15 @@ fictícias. Para uma coleção própria/autorizada, copie o exemplo para fora do
 diretório do programa, adapte URLs e asserções e execute:
 
 ```sh
+node src/collection-cli.js --file /pasta-privada/colecao.json --validate-only
 node src/collection-cli.js --file /pasta-privada/colecao.json --format counts
 ```
+
+Antes de executar, `--validate-only` verifica conteúdo e configuração sem
+contatar endpoints nem criar relatório. Emite apenas `valid` e `total` ao
+validar; erros de entrada retornam código 2 sem detalhes privados. Não
+combine essa opção com `--format`, `--output` ou `--concurrency`.
+A validação não garante disponibilidade ou sucesso das asserções.
 
 O formato counts retorna apenas total, aprovados, reprovados e sucesso.
 O modo detalhado inclui origem/caminho, nomes de casos, tempos e mensagens. A entrada deve ser um arquivo regular, sem link simbólico final. Falhas de acesso ao arquivo ou destino não revelam caminhos privados; o destino precisa estar em diretório existente. Use diretórios pais confiáveis.

@@ -12,6 +12,7 @@ export const HELP = [
   '',
   'Options:',
   '  --file PATH          JSON collection (required)',
+  '  --validate-only      Validate locally without HTTP or report files',
   '  --format FORMAT      json | markdown | junit | counts (default json)',
   '  --output PATH        Create a new report file (never overwrite)',
   '  --concurrency N      Concurrent cases, 1 to 8 (default 2)',
@@ -33,6 +34,7 @@ export function parseOptions(argv) {
         output: { type: 'string' },
         concurrency: { type: 'string' },
         help: { type: 'boolean' },
+        'validate-only': { type: 'boolean' },
       },
     });
   } catch {
@@ -43,6 +45,12 @@ export function parseOptions(argv) {
   if (positionals.length) throw new TypeError('Unexpected positional arguments');
   if (values.help) return { help: true };
   if (!values.file) throw new TypeError('--file is required');
+  if (values['validate-only']) {
+    if (values.output !== undefined || values.format !== undefined || values.concurrency !== undefined) {
+      throw new TypeError('--validate-only cannot be combined with --output, --format or --concurrency');
+    }
+    return { file: resolve(values.file), validateOnly: true };
+  }
   const format = values.format ?? 'json';
   if (!['json', 'markdown', 'junit', 'counts'].includes(format)) {
     throw new RangeError('--format must be json, markdown, junit or counts');
@@ -137,14 +145,20 @@ export async function runCli(argv, io = {}) {
   const stdout = io.stdout ?? process.stdout;
   const stderr = io.stderr ?? process.stderr;
   let counts = false;
+  let validateOnly = false;
   try {
     const options = parseOptions(argv);
     counts = options.format === 'counts';
+    validateOnly = options.validateOnly === true;
     if (options.help) {
       stdout.write(HELP + '\n');
       return 0;
     }
     const collection = await loadCollection(options.file);
+    if (validateOnly) {
+      stdout.write(JSON.stringify({ valid: true, total: collection.cases.length }) + '\n');
+      return 0;
+    }
     if (options.output) {
       // Fail before making requests when a report already exists. The final
       // exclusive creation is still required for competing writers.
@@ -183,7 +197,8 @@ export async function runCli(argv, io = {}) {
     }
     return result.success ? 0 : 1;
   } catch (error) {
-    stderr.write(counts ? 'Error: collection or report operation refused.\n' : 'Error: ' + error.message + '\n');
+    stderr.write(validateOnly ? 'Error: collection validation refused.\n' :
+      counts ? 'Error: collection or report operation refused.\n' : 'Error: ' + error.message + '\n');
     return 2;
   }
 }
