@@ -57,3 +57,7 @@ local não constitui autorização comercial. O runtime Node.js é fornecido
 separadamente pelo operador e não faz parte do ZIP.
 
 Informe cada opção apenas uma vez. A CLI de coleção e o verificador individual rejeitam opções repetidas com código 2, antes de ler o arquivo ou executar requisições.
+
+A validação de cabeçalhos rejeita controles proibidos e caracteres fora do
+intervalo de bytes HTTP (por exemplo, emojis), tanto na validação offline
+quanto na execução, antes de emitir qualquer requisição.

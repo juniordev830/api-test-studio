@@ -48,7 +48,9 @@ export function validateHeaders(input = {}) {
     if (!HEADER_NAME.test(name) || BLOCKED_HEADERS.has(name.toLowerCase())) {
       throw new TypeError('Invalid or restricted request header');
     }
-    if (typeof value !== 'string' || value.length > 4096 || /[\r\n\0]/.test(value)) {
+    // Fetch header values are byte strings, and HTTP field values allow HTAB,
+    // SP, visible ASCII and obs-text. Validate before any case executes.
+    if (typeof value !== 'string' || value.length > 4096 || /[^\t\x20-\x7e\x80-\xff]/.test(value)) {
       throw new TypeError('Invalid request header value');
     }
     const normalizedName = name.toLowerCase();
