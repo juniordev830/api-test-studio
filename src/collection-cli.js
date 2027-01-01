@@ -1,10 +1,11 @@
 import { constants } from 'node:fs';
-import { lstat, stat, open, writeFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { lstat, stat, open, writeFile, mkdtemp, link, rm } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { runCollection, validateCollection } from './collection.js';
 import { formatReport } from './report.js';
+import { rejectDuplicateKeys } from './assertions.js';
 
 export const HELP = [
   'API Test Studio — collection runner (Node.js 22)',
@@ -13,9 +14,12 @@ export const HELP = [
   'Options:',
   '  --file PATH          JSON collection (required)',
   '  --validate-only      Validate locally without HTTP or report files',
+  '  --list-cases         List exact case IDs locally without HTTP',
+  '  --summarize          Summarize effective settings locally without HTTP',
   '  --format FORMAT      json | markdown | junit | counts (default json)',
   '  --output PATH        Create a new report file (never overwrite)',
   '  --concurrency N      Concurrent cases, 1 to 8 (default 2)',
+  '  --case-id ID         Execute one exact case ID after full validation',
   '  --help               Show this help',
   '',
   'Exit codes: 0 all pass, 1 failed checks, 2 invalid input/runtime error.',
@@ -34,8 +38,11 @@ export function parseOptions(argv) {
         format: { type: 'string' },
         output: { type: 'string' },
         concurrency: { type: 'string' },
+        'case-id': { type: 'string' },
         help: { type: 'boolean' },
         'validate-only': { type: 'boolean' },
+        'list-cases': { type: 'boolean' },
+        summarize: { type: 'boolean' },
       },
     });
   } catch {
@@ -50,9 +57,21 @@ export function parseOptions(argv) {
   if (positionals.length) throw new TypeError('Unexpected positional arguments');
   if (values.help) return { help: true };
   if (!values.file) throw new TypeError('--file is required');
+  if (values.summarize) {
+    if (['validate-only', 'list-cases', 'output', 'format', 'concurrency', 'case-id'].some(key => values[key] !== undefined)) {
+      throw new TypeError('--summarize cannot be combined with other execution or validation options');
+    }
+    return { file: resolve(values.file), summarize: true };
+  }
+  if (values['list-cases']) {
+    if (['validate-only', 'output', 'format', 'concurrency', 'case-id'].some(key => values[key] !== undefined)) {
+      throw new TypeError('--list-cases cannot be combined with other execution or validation options');
+    }
+    return { file: resolve(values.file), listCases: true };
+  }
   if (values['validate-only']) {
-    if (values.output !== undefined || values.format !== undefined || values.concurrency !== undefined) {
-      throw new TypeError('--validate-only cannot be combined with --output, --format or --concurrency');
+    if (values.output !== undefined || values.format !== undefined || values.concurrency !== undefined || values['case-id'] !== undefined) {
+      throw new TypeError('--validate-only cannot be combined with --output, --format, --concurrency or --case-id');
     }
     return { file: resolve(values.file), validateOnly: true };
   }
@@ -71,30 +90,11 @@ export function parseOptions(argv) {
   if (values.output === '') throw new TypeError('--output requires a nonempty path');
   const output = values.output === undefined ? null : resolve(values.output);
   if (output && file === output) throw new TypeError('Output must not overwrite input');
-  return { file, format, output, concurrency };
-}
-
-// JSON.parse intentionally accepts duplicate members (last wins). Scan only
-// syntactically valid, bounded input, tracking keys within each object. Decode
-// key escapes so "name" and "\u006eame" cannot silently override each other.
-function rejectDuplicateKeys(text) {
-  const stack = [];
-  const colon = /\s*:/y;
-  for (const token of text.matchAll(/"(?:[^"\\]|\\[\s\S])*"|[{}\[\]]/g)) {
-    const value = token[0];
-    if (value === '{') stack.push(new Set());
-    else if (value === '[') stack.push(null);
-    else if (value === '}' || value === ']') stack.pop();
-    else {
-      colon.lastIndex = token.index + value.length;
-      if (stack.at(-1) && colon.test(text)) {
-        const key = JSON.parse(value);
-        const keys = stack.at(-1);
-        if (keys.has(key)) throw new TypeError('Duplicate JSON object key');
-        keys.add(key);
-      }
-    }
+  const caseId = values['case-id'];
+  if (caseId !== undefined && (!caseId.trim() || caseId.length > 100)) {
+    throw new TypeError('--case-id requires nonempty text of at most 100 characters');
   }
+  return { file, format, output, concurrency, ...(caseId === undefined ? {} : { caseId }) };
 }
 
 // Compare metadata on the same open descriptor. A concurrent in-place edit
@@ -165,15 +165,37 @@ export async function runCli(argv, io = {}) {
   const stderr = io.stderr ?? process.stderr;
   let counts = false;
   let validateOnly = false;
+  let listCases = false;
+  let summarize = false;
   try {
     const options = parseOptions(argv);
     counts = options.format === 'counts';
     validateOnly = options.validateOnly === true;
+    listCases = options.listCases === true;
+    summarize = options.summarize === true;
     if (options.help) {
       stdout.write(HELP + '\n');
       return 0;
     }
     const collection = await loadCollection(options.file);
+    if (summarize) {
+      // Use normalized settings, including inherited defaults.
+      const { cases } = validateCollection(collection);
+      const summary = { total: cases.length, methods: { GET: 0, HEAD: 0 },
+        expectedStatuses: {}, casesWithRetries: 0, assertions: 0 };
+      for (const item of cases) {
+        summary.methods[item.method]++;
+        summary.expectedStatuses[item.expectedStatus] = (summary.expectedStatuses[item.expectedStatus] ?? 0) + 1;
+        if (item.retries > 0) summary.casesWithRetries++;
+        summary.assertions += item.assertions.length;
+      }
+      stdout.write(JSON.stringify(summary) + '\n');
+      return 0;
+    }
+    if (listCases) {
+      stdout.write(JSON.stringify({ total: collection.cases.length, ids: collection.cases.map(item => item.id) }).replace(/[\u007f-\u009f\u2028\u2029]/g, ch => '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0')) + '\n');
+      return 0;
+    }
     if (validateOnly) {
       stdout.write(JSON.stringify({ valid: true, total: collection.cases.length }) + '\n');
       return 0;
@@ -198,12 +220,29 @@ export async function runCli(argv, io = {}) {
         throw new Error('Report destination requires an existing directory');
       }
     }
-    const result = await runCollection(collection, { concurrency: options.concurrency });
+    const selected = options.caseId === undefined ? collection : {
+      ...collection, cases: collection.cases.filter(item => item.id === options.caseId),
+    };
+    if (selected.cases.length === 0) throw new TypeError('Selected case ID not found');
+    const result = await runCollection(selected, { concurrency: options.concurrency });
     const report = formatReport(result, options.format);
     if (options.output) {
       try {
-        // Exclusive creation also rejects aliases to input and concurrent writers.
-        await writeFile(options.output, report, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+        // Write the complete report in a private sibling directory first.
+        // A hard link publishes it exclusively, never exposing partial bytes
+        // at the requested path or replacing another writer's report.
+        const temporary = await mkdtemp(join(dirname(options.output), '.api-test-studio-'));
+        try {
+          const staged = join(temporary, 'report');
+          await writeFile(staged, report, { encoding: 'utf8', flag: 'wx', mode: 0o600 });
+          await link(staged, options.output);
+        } finally {
+          try {
+            await rm(temporary, { recursive: true, force: true });
+          } catch {
+            stderr.write('Warning: temporary report cleanup failed.\n');
+          }
+        }
       } catch (error) {
         if (error.code === 'EEXIST') {
           throw new Error('Output already exists; choose a new report path');
@@ -216,7 +255,7 @@ export async function runCli(argv, io = {}) {
     }
     return result.success ? 0 : 1;
   } catch (error) {
-    stderr.write(validateOnly ? 'Error: collection validation refused.\n' :
+    stderr.write(summarize ? 'Error: collection summary refused.\n' : listCases ? 'Error: collection listing refused.\n' : validateOnly ? 'Error: collection validation refused.\n' :
       counts ? 'Error: collection or report operation refused.\n' : 'Error: ' + error.message + '\n');
     return 2;
   }

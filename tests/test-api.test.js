@@ -52,3 +52,11 @@ test('returns the redirect status without requesting the destination', async () 
     await new Promise(resolve => server.close(resolve));
   }
 });
+
+test('single endpoint rejects misleading or coerced target input before request', async () => {
+  for (const input of [['http://127.0.0.1:1234/'], ' http://127.0.0.1:1234/', 'http://127.0.0.1:1234/\tpath']) {
+    let calls = 0;
+    await assert.rejects(checkEndpoint(input, 200, async () => { calls++; return new Response('ok'); }), TypeError);
+    assert.equal(calls, 0);
+  }
+});

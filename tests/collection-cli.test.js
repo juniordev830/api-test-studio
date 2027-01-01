@@ -540,3 +540,153 @@ test('refuses replacement of collection path during descriptor read', {
     }
   });
 });
+
+test('failed report write never publishes a partial destination', {
+  skip: process.platform !== 'linux',
+}, async () => {
+  const { execFile } = await import('node:child_process');
+  const { promisify } = await import('node:util');
+  const { fileURLToPath } = await import('node:url');
+  const { readdir } = await import('node:fs/promises');
+  const execute = promisify(execFile);
+  const cli = fileURLToPath(new URL('../src/collection-cli.js', import.meta.url));
+  await withFixture(async ({ dir, file, requestCount }) => {
+    const fixture = JSON.parse(await readFile(file, 'utf8'));
+    fixture.cases = Array.from({ length: 10 }, (_, i) => ({
+      ...fixture.cases[0], id: 'synthetic-case-' + i,
+    }));
+    await writeFile(file, JSON.stringify(fixture));
+    const target = join(dir, 'report.json');
+    // Simulate a filesystem write failure after the first 1024 bytes.
+    // Ignore SIGXFSZ so the program can handle the EFBIG error.
+    await assert.rejects(execute('bash', ['-c',
+      'ulimit -f 1; trap "" XFSZ; exec "$@"', 'bash',
+      process.execPath, cli, '--file', file, '--output', target]), error => {
+      assert.equal(error.code, 2);
+      assert.match(error.stderr, /Cannot write report file/);
+      assert.equal(error.stdout, '');
+      return true;
+    });
+    assert.equal(requestCount(), 10);
+    await assert.rejects(readFile(target), { code: 'ENOENT' });
+    assert.deepEqual(await readdir(dir), ['collection.json']);
+  });
+});
+
+test('runs just the selected case and counts only its result', async () => {
+  await withFixture(async ({ file, requestCount }) => {
+    const before = await readFile(file);
+    const stdout = output();
+    const stderr = output();
+    assert.equal(await runCli(['--file', file, '--case-id', 'failure'], { stdout, stderr }), 0);
+    const report = JSON.parse(stdout.text);
+    assert.equal(report.total, 1);
+    assert.equal(report.passed, 1);
+    assert.equal(report.results[0].id, 'failure');
+    assert.equal(requestCount(), 1);
+    assert.deepEqual(await readFile(file), before);
+  });
+});
+
+test('refuses missing or ambiguous selection before making requests', async () => {
+  await withFixture(async ({ file, requestCount }) => {
+    for (const selection of ['FAILURE', '', 'unknown']) {
+      const stdout = output(), stderr = output();
+      assert.equal(await runCli(['--file', file, '--case-id', selection], { stdout, stderr }), 2);
+      assert.equal(stdout.text, '');
+    }
+    assert.equal(requestCount(), 0);
+    assert.throws(() => parseOptions(['--file', file, '--case-id', 'health', '--case-id', 'failure']));
+    assert.throws(() => parseOptions(['--file', file, '--validate-only', '--case-id', 'health']));
+  });
+});
+
+test('selection cannot bypass full collection validation', async () => {
+  await withFixture(async ({ file, requestCount }) => {
+    const fixture = JSON.parse(await readFile(file, 'utf8'));
+    fixture.cases[1].timeoutMs = 0;
+    await writeFile(file, JSON.stringify(fixture));
+    assert.equal(await runCli(['--file', file, '--case-id', 'health'], { stdout: output(), stderr: output() }), 2);
+    assert.equal(requestCount(), 0);
+  });
+});
+
+test('lists exact case IDs locally, in input order, without exposing other fields', async () => {
+  await withFixture(async ({ file, base, requestCount }) => {
+    const fixture = JSON.parse(await readFile(file, 'utf8'));
+    fixture.name = 'SYNTHETIC-PRIVATE-NAME';
+    fixture.cases[0].url = base + '/SYNTHETIC-PRIVATE-PATH?q=PRIVATE-QUERY';
+    fixture.cases[0].headers = {'X-Fixture': 'SYNTHETIC-PRIVATE-HEADER'};
+    fixture.cases[1].id = 'ID with space\nsecond line\u009b';
+    const original = JSON.stringify(fixture);
+    await writeFile(file, original);
+    const stdout = output(), stderr = output();
+    assert.equal(await runCli(['--file', file, '--list-cases'], { stdout, stderr }), 0);
+    assert.deepEqual(JSON.parse(stdout.text), { total: 2, ids: ['health', 'ID with space\nsecond line\u009b'] });
+    assert.ok(!stdout.text.includes('PRIVATE'));
+    assert.ok(!stdout.text.includes('\u009b'));
+    assert.equal(stderr.text, '');
+    assert.equal(requestCount(), 0);
+    assert.equal(await readFile(file, 'utf8'), original);
+  });
+});
+
+test('list-cases rejects incompatible flags and invalid collections without HTTP or partial output', async () => {
+  await withFixture(async ({ file, requestCount }) => {
+    for (const flags of [['--validate-only'], ['--case-id', 'health'],
+      ['--concurrency', '1'], ['--format', 'counts'], ['--output', 'report.json'], ['--list-cases']]) {
+      assert.throws(() => parseOptions(['--file', file, '--list-cases', ...flags]));
+    }
+    const fixture = JSON.parse(await readFile(file, 'utf8'));
+    fixture.cases[1].timeoutMs = 0;
+    await writeFile(file, JSON.stringify(fixture));
+    const stdout = output(), stderr = output();
+    assert.equal(await runCli(['--file', file, '--list-cases'], { stdout, stderr }), 2);
+    assert.equal(stdout.text, '');
+    assert.equal(stderr.text, 'Error: collection listing refused.\n');
+    assert.equal(requestCount(), 0);
+  });
+});
+
+test('summarizes effective collection settings offline without disclosing labels', async () => {
+  await withFixture(async ({ file, base, requestCount }) => {
+    const fixture = {
+      name: 'PRIVATE-NAME',
+      defaults: { method: 'HEAD', expectedStatus: 204, retries: 2, headers: {'X-Fixture': 'PRIVATE-VALUE'} },
+      cases: [
+        { id: 'PRIVATE-ONE', url: base + '/PRIVATE-PATH' },
+        { id: 'PRIVATE-TWO', url: base + '/other', method: 'GET', expectedStatus: 503, retries: 0,
+          assertions: [{ kind: 'json', path: '/private', equals: 'PRIVATE-EXPECTED' }] }
+      ],
+    };
+    const original = JSON.stringify(fixture);
+    await writeFile(file, original);
+    const stdout = output(), stderr = output();
+    assert.equal(await runCli(['--file', file, '--summarize'], { stdout, stderr }), 0);
+    assert.deepEqual(JSON.parse(stdout.text), {
+      total: 2, methods: { GET: 1, HEAD: 1 }, expectedStatuses: { 204: 1, 503: 1 },
+      casesWithRetries: 1, assertions: 1
+    });
+    assert.ok(!stdout.text.includes('PRIVATE'));
+    assert.equal(stderr.text, '');
+    assert.equal(requestCount(), 0);
+    assert.equal(await readFile(file, 'utf8'), original);
+  });
+});
+
+test('offline summary rejects execution options and invalid entire collection', async () => {
+  await withFixture(async ({ file, requestCount }) => {
+    for (const flags of [['--validate-only'], ['--list-cases'], ['--case-id', 'health'],
+      ['--concurrency', '1'], ['--format', 'counts'], ['--output', 'report.json'], ['--summarize']]) {
+      assert.throws(() => parseOptions(['--file', file, '--summarize', ...flags]));
+    }
+    const fixture = JSON.parse(await readFile(file, 'utf8'));
+    fixture.cases[1].timeoutMs = 0;
+    await writeFile(file, JSON.stringify(fixture));
+    const stdout = output(), stderr = output();
+    assert.equal(await runCli(['--file', file, '--summarize'], { stdout, stderr }), 2);
+    assert.equal(stdout.text, '');
+    assert.equal(stderr.text, 'Error: collection summary refused.\n');
+    assert.equal(requestCount(), 0);
+  });
+});

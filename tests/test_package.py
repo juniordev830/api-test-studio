@@ -189,6 +189,52 @@ class PackageTest(unittest.TestCase):
                     self.assertNotIn('SYNTHETIC-PRIVATE-DIAGNOSTIC',
                                      (result.stdout + result.stderr).upper())
 
+                    # Discover exact IDs from the extracted program without HTTP.
+                    before_requests = SyntheticHandler.requests
+                    result = subprocess.run(
+                        ['node', 'src/collection-cli.js', '--file', str(source), '--list-cases'],
+                        cwd=app, capture_output=True, text=True, timeout=30)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    listing = json.loads(result.stdout)
+                    self.assertEqual(listing, {'total': len(json.loads(original)['cases']),
+                                               'ids': [item['id'] for item in json.loads(original)['cases']]})
+                    self.assertEqual(SyntheticHandler.requests, before_requests)
+                    self.assertEqual(source.read_bytes(), original)
+
+                    # Inspect effective settings from the extracted CLI with no requests.
+                    summary = subprocess.run(
+                        ['node', 'src/collection-cli.js', '--file', str(source), '--summarize'],
+                        cwd=app, capture_output=True, text=True, timeout=30)
+                    self.assertEqual(summary.returncode, 0, summary.stderr)
+                    self.assertEqual(json.loads(summary.stdout), {
+                        'total': 1, 'methods': {'GET': 1, 'HEAD': 0},
+                        'expectedStatuses': {'503': 1}, 'casesWithRetries': 0, 'assertions': 0,
+                    })
+                    self.assertNotIn('PRIVATE', summary.stdout + summary.stderr)
+                    self.assertEqual(SyntheticHandler.requests, before_requests)
+                    self.assertEqual(source.read_bytes(), original)
+
+                    # Rerun an exact case from the extracted CLI; other valid
+                    # cases must not contact the server or enter the counts.
+                    selection = json.loads(original)
+                    selection['cases'].append({
+                        'id': 'SECOND-ID',
+                        'url': f'http://127.0.0.1:{server.server_port}/SECOND-PATH',
+                    })
+                    source.write_text(json.dumps(selection))
+                    before_selection = source.read_bytes()
+                    before_requests = SyntheticHandler.requests
+                    result = subprocess.run(
+                        ['node', 'src/collection-cli.js', '--file', str(source),
+                         '--case-id', 'SECOND-ID', '--format', 'counts'],
+                        cwd=app, capture_output=True, text=True, timeout=30)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(json.loads(result.stdout),
+                                     {'total': 1, 'passed': 1, 'failed': 0, 'success': True})
+                    self.assertEqual(SyntheticHandler.requests, before_requests + 1)
+                    self.assertNotIn('SECOND', result.stdout + result.stderr)
+                    self.assertEqual(source.read_bytes(), before_selection)
+
                     # An invalid second case must not trigger any requests,
                     # including a valid first case. Exercise the extracted CLI.
                     malformed = json.loads(original)
@@ -208,6 +254,28 @@ class PackageTest(unittest.TestCase):
                         self.assertNotIn('PRIVATE', result.stderr)
                         self.assertEqual(SyntheticHandler.requests, before_requests)
                     source.write_bytes(original)
+
+                    if sys.platform == 'linux':
+                        fixture = json.loads(original)
+                        fixture['cases'] = [
+                            dict(fixture['cases'][0], id=f'synthetic-case-{i}')
+                            for i in range(10)
+                        ]
+                        source.write_text(json.dumps(fixture))
+                        target = root / 'report.json'
+                        previous = set(root.iterdir())
+                        result = subprocess.run(
+                            ['bash', '-c', 'ulimit -f 1; trap "" XFSZ; exec "$@"',
+                             'bash', 'node', 'src/collection-cli.js', '--file', str(source),
+                             '--output', str(target)],
+                            cwd=app, capture_output=True, text=True, timeout=30)
+                        self.assertEqual(result.returncode, 2, result.stderr)
+                        self.assertIn('Cannot write report file', result.stderr)
+                        self.assertEqual(result.stdout, '')
+                        self.assertNotIn('PRIVATE', result.stderr)
+                        self.assertFalse(target.exists())
+                        self.assertEqual(set(root.iterdir()), previous)
+                        source.write_bytes(original)
 
                     alias = root / 'PRIVATE-ALIAS.json'
                     alias.symlink_to(source)

@@ -29,6 +29,12 @@ function label(value, name, maximum) {
 }
 
 export function validateTarget(target) {
+  // Do not let URL silently coerce arrays/objects or remove controls from
+  // a configured destination. Require the input to represent it explicitly.
+  if (typeof target !== 'string' || target !== target.trim() ||
+      /[\x00-\x1f\x7f]/u.test(target)) {
+    throw new TypeError('Invalid URL: target must be a URL string without surrounding whitespace or control characters');
+  }
   const url = new URL(target);
   if (!['http:', 'https:'].includes(url.protocol)) {
     throw new TypeError('Only HTTP(S) targets are supported');

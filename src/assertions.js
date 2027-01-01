@@ -2,6 +2,37 @@ const ASSERTION_KINDS = new Set(['status', 'header', 'text', 'json', 'duration',
 const JSON_TYPES = new Set(['string', 'number', 'boolean', 'object', 'array', 'null']);
 const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
 
+// JSON.parse intentionally accepts duplicate members (last wins). Scan only
+// syntactically valid, bounded input, tracking keys within each object. Decode
+// key escapes so "name" and "\u006eame" cannot silently override each other.
+export function rejectDuplicateKeys(text) {
+  const stack = [];
+  const colon = /\s*:/y;
+  for (const token of text.matchAll(/"(?:[^"\\]|\\[\s\S])*"|[{}\[\]]/g)) {
+    const value = token[0];
+    if (value === '{') stack.push(new Set());
+    else if (value === '[') stack.push(null);
+    else if (value === '}' || value === ']') stack.pop();
+    else {
+      colon.lastIndex = token.index + value.length;
+      if (stack.at(-1) && colon.test(text)) {
+        const key = JSON.parse(value);
+        const keys = stack.at(-1);
+        if (keys.has(key)) throw new TypeError('Duplicate JSON object key');
+        keys.add(key);
+      }
+    }
+  }
+}
+
+// Use the same ambiguity rule for input collections and JSON responses.
+export function parseUniqueJson(text) {
+  if (typeof text !== 'string') throw new TypeError('JSON input must be text');
+  const parsed = JSON.parse(text);
+  rejectDuplicateKeys(text);
+  return parsed;
+}
+
 export function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -197,7 +228,7 @@ export function evaluateAssertion(assertion, response) {
       break;
     case 'json': {
       let document;
-      try { document = JSON.parse(response.body); }
+      try { document = parseUniqueJson(response.body); }
       catch { return { kind: assertion.kind, passed: false, message: 'Response is not valid JSON' }; }
       const found = lookupPointer(document, assertion.path);
       passed = (!own(assertion, 'exists') || found.found === assertion.exists) &&

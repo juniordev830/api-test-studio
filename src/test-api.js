@@ -1,4 +1,5 @@
 import { reportUrl } from './report-url.js';
+import { validateTarget } from './collection.js';
 
 const isMediaType = value => typeof value === 'string' && value.length <= 128 &&
   value.trim() === value &&
@@ -15,11 +16,7 @@ function observedMediaType(response) {
 
 /** Bounded API status checker. A developer explicitly chooses the endpoint. */
 export async function checkEndpoint(input, expectedStatus = 200, request = fetch, options = {}) {
-  const url = new URL(input);
-  if (!['http:', 'https:'].includes(url.protocol)) throw new TypeError('Only HTTP(S) allowed');
-  if (url.username || url.password) throw new TypeError('Credentials in URLs are not supported');
-  if (url.href.length > 2048) throw new RangeError('URL exceeds 2048 characters');
-  if (url.hash) throw new TypeError('URL fragments are not supported');
+  const url = new URL(validateTarget(input));
   if (!Number.isInteger(expectedStatus) || expectedStatus < 100 || expectedStatus > 599)
     throw new RangeError('Invalid expected status');
   const method = options.method ?? 'GET';
