@@ -212,3 +212,12 @@ test('size assertion rejects fractional byte thresholds', () => {
   assert.throws(() => validateAssertion({ kind: 'size', maxBytes: 2.5 }), /integer/);
   assert.equal(validateAssertion({ kind: 'size', minBytes: 0, maxBytes: 1_048_576 }).maxBytes, 1_048_576);
 });
+
+test('JSON assertions never pass on duplicate object keys, including escaped equivalents', () => {
+  const assertion = {kind: 'json', path: '/ok', equals: true};
+  for (const body of ['{"ok":false,"ok":true}', '{"ok":false,"\\u006fk":true}',
+    '{"ok":true,"nested":{"x":0,"x":1}}']) {
+    assert.equal(evaluateAssertion(assertion, {body}).passed, false);
+  }
+  assert.equal(evaluateAssertion(assertion, {body: '{"ok":true,"nested":[{"x":0},{"x":1}]}'}).passed, true);
+});

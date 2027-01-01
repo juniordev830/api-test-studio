@@ -349,3 +349,26 @@ test('request header values accept HTTP field characters, not arbitrary Unicode 
     assert.deepEqual(validateHeaders({ 'X-Test': value }), { 'x-test': value });
   }
 });
+
+test('rejects coercible non-string URLs and silently normalized control characters before execution', async () => {
+  for (const url of [['http://127.0.0.1:1234/health'], {toString: () => 'http://127.0.0.1:1234/'},
+    ' http://127.0.0.1:1234/', 'http://127.0.0.1:1234/\tpath',
+    'http://127.0.0.1:1234/path\n', 'http://127.0.0.1:1234/\u0000']) {
+    let calls = 0;
+    await assert.rejects(runCollection(collection([one(), one({id: 'bad', url})]), {
+      fetchImpl: async () => { calls++; return fakeResponse(); },
+    }), TypeError);
+    assert.equal(calls, 0);
+  }
+  assert.equal(validateTarget('http://127.0.0.1:1234/caf%C3%A9?q=a%20b'), 'http://127.0.0.1:1234/caf%C3%A9?q=a%20b');
+});
+
+test('ambiguous JSON body fails only JSON checks and reports no body content', async () => {
+  const result = await runCollection(collection([one({
+    assertions: [{kind: 'json', path: '/ok', equals: true},
+      {kind: 'text', contains: 'ok'}],
+  })]), { fetchImpl: async () => fakeResponse(200, '{"ok":false,"ok":true,"private":"PRIVATE-NOT-REPORTED"}') });
+  assert.equal(result.success, false);
+  assert.deepEqual(result.results[0].attempts[0].checks.map(c => c.passed), [true, false, true]);
+  assert.ok(!JSON.stringify(result).includes('PRIVATE-NOT-REPORTED'));
+});

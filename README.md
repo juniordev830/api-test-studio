@@ -8,31 +8,34 @@ Ferramenta CLI Node.js 22 para verificar endpoints REST e coleções de testes, 
 
 <!-- mapa-arquitetura: referencia-2026-12-17 -->
 
-A [CLI de coleções](src/collection-cli.js) valida a configuração e verifica os endpoints informados pelo usuário. O [verificador legado](src/cli.js) continua independente e usa [`src/test-api.js`](src/test-api.js).
+A [CLI de coleções](src/collection-cli.js) valida a configuração e verifica os endpoints informados pelo usuário. O [verificador legado](src/cli.js) usa [`src/test-api.js`](src/test-api.js) e compartilha a validação de destino com a CLI de coleção.
 
 ```mermaid
 flowchart TD
   subgraph MAPA["Fluxo do projeto"]
     A("Coleção JSON<br/>examples/collection.json")
-    B("CLI, opções únicas, leitura verificada e destino<br/>src/collection-cli.js")
+    B("CLI, opções únicas, leitura e seleção verificadas<br/>src/collection-cli.js")
     U("URL e opções<br/>src/cli.js")
     L("Verificação individual<br/>src/test-api.js")
-    C("Validação e execução<br/>src/collection.js")
-    D("Verificações de resposta<br/>src/assertions.js")
+    C("Validação de destino e execução<br/>src/collection.js")
+    D("JSON sem chaves duplicadas e verificações de resposta<br/>src/assertions.js")
     E("Relatórios e texto literal<br/>src/report.js")
     F("Terminal ou arquivo solicitado<br/>JSON, Markdown, JUnit ou contagens")
     U -->|"verifica"| L
     L -->|"JSON, MIME validado e código de saída"| F
+    L -->|"validação de destino compartilhada"| C
     A -->|"alimenta"| B
     B -->|"valida e executa com"| C
-    B -->|"validação offline: total de casos"| F
+    B -->|"validação, resumo ou listagem offline"| F
+    B -->|"rejeita JSON ambíguo"| D
     C -->|"avalia respostas com"| D
     B -->|"envia resultados para"| E
-    E -->|"formata"| F
+    E -->|"formata para a CLI"| R("Saída CLI: escrita privada e hard link<br/>src/collection-cli.js")
+    R -->|"terminal ou arquivo completo"| F
   end
   classDef card fill:#f1f3ff,stroke:#8b80ad,color:#222440
   classDef output fill:#e6f4ea,stroke:#82a993,color:#20362b
-  class A,B,C,D,E,U,L card
+  class A,B,C,D,E,U,L,R card
   class F output
   style MAPA fill:#e4e8fb,stroke:#9b8cba,color:#232642
   linkStyle default stroke:#51466e,stroke-width:2px
@@ -108,27 +111,46 @@ Execute sua API local e depois:
 
 ```bash
 node src/collection-cli.js --file examples/collection.json --validate-only
+node src/collection-cli.js --file examples/collection.json --list-cases
+node src/collection-cli.js --file examples/collection.json --summarize
 node src/collection-cli.js --file examples/collection.json
 node src/collection-cli.js --file examples/collection.json --concurrency 4 --format markdown
 node src/collection-cli.js --file examples/collection.json --format junit --output junit.xml
 node src/collection-cli.js --file examples/collection.json --format counts
+node src/collection-cli.js --file examples/collection.json --case-id health --format counts
 npm test
 ```
 
 A opção `--validate-only` valida o arquivo e a configuração completa sem emitir
 requisições HTTP, gerar arquivos ou expor nomes e URLs. Retorna JSON com
 `valid: true` e `total` (código 0), ou erro genérico com código 2; não aceita
-`--format`, `--output` ou `--concurrency`. Não verifica disponibilidade dos
+`--format`, `--output`, `--concurrency` ou `--case-id`. Não verifica disponibilidade dos
 endpoints nem comprova que as asserções passarão durante a execução.
 
+Para descobrir os IDs exatos antes de selecionar um caso, use `--list-cases`.
+Esse modo valida a coleção inteira sem HTTP nem arquivos e retorna apenas JSON
+com `total` e `ids` na ordem original; não mostra URLs, nome da coleção, cabeçalhos
+ou asserções. IDs podem ser sensíveis e não devem ser publicados. Caracteres de
+controle aparecem escapados no JSON. Não combine com `--validate-only`,
+`--format`, `--output`, `--concurrency` ou `--case-id`. Entrada inválida retorna 2
+sem listagem parcial.
+
+O modo `--summarize` valida a coleção completa e apresenta somente contagens: total de casos, métodos GET/HEAD, códigos HTTP esperados, casos com novas tentativas configuradas e número de asserções explícitas. Considera os valores padrão e as substituições de cada caso. Não envia HTTP, não altera o arquivo nem revela IDs, URLs, cabeçalhos ou valores das asserções. É exclusivo das opções de validação/listagem/execução. Contagens descrevem a configuração, não resultados dos testes.
+
 O exemplo assume endpoints locais em 127.0.0.1:3000; ajuste para sua aplicação.
+Use `--case-id ID` para repetir apenas um caso (ID exato, diferencia maiúsculas e minúsculas), sem executar os demais. A coleção inteira continua sendo validada antes de qualquer requisição, inclusive os casos não selecionados. O relatório contabiliza apenas o caso executado; ID vazio ou desconhecido retorna código 2 sem chamadas HTTP.
+
 Informe `--concurrency` em dígitos decimais, de 1 a 8; expoentes, hexadecimal e espaços são rejeitados. Um `--output` explicitamente vazio também é erro, em vez de redirecionar o relatório ao terminal.
 O runner não inicia servidores nem faz chamadas remotas durante os testes automatizados.
 Saída: código 0 para sucesso, 1 para falhas de assertions e 2 para entrada inválida.
 `--output` cria um arquivo novo e nunca substitui arquivos existentes. Se o
 destino já existir (inclusive links para a entrada) ou seu diretório pai não existir, a CLI retorna 2 antes de
-fazer requisições. A gravação exclusiva final continua protegendo contra
-concorrência: se outra execução criar o destino durante as consultas, o relatório
+fazer requisições. O relatório completo é gravado em diretório temporário
+privado no mesmo diretório pai e publicado por hard link exclusivo, sem expor
+um arquivo parcial no destino se a gravação falhar. Requer um sistema de
+arquivos que suporte hard links; use uma pasta local confiável. Uma interrupção
+abrupta pode deixar temporários e não há garantia de durabilidade após queda de energia. A publicação
+exclusiva final continua protegendo contra concorrência: se outra execução criar o destino durante as consultas, o relatório
 não será sobrescrito, mas essas consultas já poderão ter ocorrido. Use nomes
 diferentes para conservar o histórico de execuções.
 
@@ -258,3 +280,7 @@ Execute `node scripts/benchmark-local.mjs`. Não mede serviços remotos,
 carga concorrente de múltiplos operadores nem garante SLA.
 
 As duas CLIs recusam opções repetidas (inclusive misturando `--opcao valor` e `--opcao=valor`) antes de consultar arquivos ou endpoints. O código 2 sinaliza a entrada ambígua sem expor nomes ou valores de argumentos.
+
+### Validação de destinos e JSON de resposta
+
+As duas CLIs exigem URLs textuais, sem espaços nas extremidades nem controles ASCII literais (inclusive tabulações e quebras de linha), evitando a coerção silenciosa do parser. Caracteres percentualmente codificados continuam aceitos. A validação não substitui autorização ou isolamento de rede. As asserções JSON recusam objetos com chaves duplicadas, mesmo com escapes equivalentes ou em objetos aninhados. Respostas JSON ambíguas não passam nas asserções JSON; os demais tipos de verificação permanecem inalterados. A coleção também recusa duplicatas antes de executar.

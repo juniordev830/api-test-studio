@@ -29,14 +29,22 @@ node src/collection-cli.js --file /pasta-privada/colecao.json --validate-only
 node src/collection-cli.js --file /pasta-privada/colecao.json --format counts
 ```
 
+Use `--list-cases` para descobrir os IDs exatos em JSON na ordem da coleção,
+sem HTTP, arquivo de saída ou exposição de outros campos. Os IDs podem ser privados.
+O modo é exclusivo das opções de execução e de `--validate-only`.
+
+Use `--summarize` para conferir, sem requisições, as contagens dos métodos, códigos esperados, casos com repetição configurada e asserções explícitas. Considera valores herdados e não revela identificadores ou URLs. Não combine com outras opções de execução/listagem/validação.
+
 Antes de executar, `--validate-only` verifica conteúdo e configuração sem
 contatar endpoints nem criar relatório. Emite apenas `valid` e `total` ao
 validar; erros de entrada retornam código 2 sem detalhes privados. Não
-combine essa opção com `--format`, `--output` ou `--concurrency`.
+combine essa opção com `--format`, `--output`, `--concurrency` ou `--case-id`.
+Para executar apenas um caso, use `--case-id ID` com o identificador exato;
+a validação completa é preservada, e o relatório representa só o caso selecionado.
 A validação não garante disponibilidade ou sucesso das asserções.
 
 O formato counts retorna apenas total, aprovados, reprovados e sucesso.
-O modo detalhado inclui origem/caminho, nomes de casos, tempos e mensagens. A entrada deve ser um arquivo regular, sem link simbólico final. Falhas de acesso ao arquivo ou destino não revelam caminhos privados; o destino precisa estar em diretório existente. Use diretórios pais confiáveis. A CLI confere os metadados do descritor durante a leitura e revalida a identidade do caminho antes de interpretar JSON; se detectar alteração, recusa a validação ou execução sem HTTP nem relatório. Isso não garante snapshot atômico: finalize as edições antes de executar.
+O modo detalhado inclui origem/caminho, nomes de casos, tempos e mensagens. A entrada deve ser um arquivo regular, sem link simbólico final. Falhas de acesso ao arquivo ou destino não revelam caminhos privados; o destino precisa estar em diretório existente. Para `--output`, o relatório é gravado em diretório temporário privado e publicado por hard link exclusivo no mesmo sistema de arquivos, sem expor conteúdo parcial no destino. Requer suporte a hard links; uma interrupção abrupta pode deixar o temporário, e a publicação não promete durabilidade após queda de energia. Use diretórios pais confiáveis. A CLI confere os metadados do descritor durante a leitura e revalida a identidade do caminho antes de interpretar JSON; se detectar alteração, recusa a validação ou execução sem HTTP nem relatório. Isso não garante snapshot atômico: finalize as edições antes de executar.
 Na verificação individual, somente o tipo MIME válido (sem parâmetros) é
 reportado; um tipo de mídia inválido aparece como null. Markdown exibe os
 campos como texto literal, sem interpretá-los como links ou HTML em GFM, mas
@@ -61,3 +69,5 @@ Informe cada opção apenas uma vez. A CLI de coleção e o verificador individu
 A validação de cabeçalhos rejeita controles proibidos e caracteres fora do
 intervalo de bytes HTTP (por exemplo, emojis), tanto na validação offline
 quanto na execução, antes de emitir qualquer requisição.
+
+Destinos devem ser strings sem espaços nas extremidades ou controles ASCII literais. Asserções JSON falham quando qualquer objeto da resposta contém chaves duplicadas, inclusive escapes equivalentes; não interpretam a última ocorrência como verdade. Asserções de outros tipos mantêm seu comportamento.
